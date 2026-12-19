@@ -1007,6 +1007,7 @@ class Session:
             pointer=None if guide else self.pointer(),  # the pointer lane clicks: never in Guide
             elements=self.elements if self.target_app and not self.local else None,
             app_notes=AppNotes.in_data_dir(cfg.data_dir) if self.app_notes and getattr(cfg, "data_dir", "") else None,
+            page_lane=None if guide else self.page_lane(),
             telemetry=self.telemetry,
             frames_held=lambda: self.frames_held,
             frame_ready=lambda f: self.frame_hold(f) is None and (self.fresh_after is None or f.t > self.fresh_after),
@@ -1075,6 +1076,20 @@ class Session:
         _ = self.history  # expire first
         self._history.append((self.clock.now(), self.mode, t.title[:300], outcome[:400], t.id in self.user_tasks))
         del self._history[:-TASK_HISTORY]
+
+    def page_lane(self):
+        """The browser lane (act/page.py) when the user's config turns it on and
+        this is the app's own local session; None otherwise."""
+        address = getattr(self.cfg, "browser_lane", "") or ""
+        if not address or self.local:
+            return None
+        from ..act.page import PageLane, PageLaneError
+
+        try:
+            return PageLane(address)
+        except PageLaneError as exc:
+            log(f"browser lane off: {exc}")
+            return None
 
     def turn_busy(self):
         """True while a planner task or a Live `act` owns the single turn."""

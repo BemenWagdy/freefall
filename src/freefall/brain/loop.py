@@ -408,6 +408,7 @@ class Brain:
         pointer=None,
         elements=None,
         app_notes=None,
+        page_lane=None,
         front_app: FrontApp | None = None,
         frames_held: Callable[[], tuple[str, float] | None] | None = None,
         frame_ready: Callable[[Frame], bool] | None = None,
@@ -439,6 +440,8 @@ class Brain:
         self._target_pending = False
         # The user's per-app notes (app_notes.AppNotes); None = none sent.
         self.app_notes = app_notes
+        # Browser lane (act/page.py): reads the Chromium tab in front; None = off.
+        self.page_lane = page_lane
         # Pointer lane for `point "..."` lines; None = not available here.
         self.pointer = pointer
         # Accessibility element tables from the client (elements.ElementStore);
@@ -1808,6 +1811,7 @@ class Brain:
             guide=self.cfg.guide,
             app_notes=self.app_notes.for_app(self.notes_app()) if self.app_notes else None,
             every_app_notes=self.app_notes.every_app() if self.app_notes else None,
+            page_elements=await self._page_elements(),
         )
         context = build_context(**parts)
         # Private hints (the user's memory) and per-app notes reach the model but never the run log.
@@ -1817,6 +1821,7 @@ class Brain:
                 "hints": [h for h in self.hints if h not in self.private_hints],
                 "app_notes": None,
                 "every_app_notes": None,
+                "page_elements": None,  # page text stays out of the run log
             }
         )
         self.feedback = []
@@ -2186,6 +2191,21 @@ class Brain:
             return False
         return rect[2] * rect[3] < self.cfg.replan_min_area * f.width * f.height
 
+    def _page_lane_front(self):
+        """The browser lane, when it is on and a Chromium browser is in front."""
+        if self.page_lane is None or self.cfg.dry_run:
+            return None
+        from ..act.page import is_chromium
+
+        return self.page_lane if is_chromium(self.frontmost_app()) else None
+
+    async def _page_elements(self) -> list[str] | None:
+        lane = self._page_lane_front()
+        if lane is None:
+            return None
+        snap = await lane.snapshot()
+        return snap.lines() if snap and snap.elements else None
+
     async def _settle(self) -> bool:
         """Wait (bounded) until the screen shows a reaction to our last action.
         True when a click or a Return since the last settle changed nothing on
@@ -2196,6 +2216,11 @@ class Brain:
         acknowledgement; when the client says when it posted the input and
         when each frame was captured, that frame counts (ring.shows_after)."""
         no_change = False
+        lane = self._page_lane_front() if self._last_mutating_cmd is not None else None
+        if lane is not None:
+            waited = await lane.settle()
+            if waited is not None:
+                self._log("page_settled", ms=round(waited))
         if not self.cfg.dry_run and self._last_dispatch_t is not None:
             changed = await self.ring.wait_change_after(
                 self._last_dispatch_t, self.cfg.app_response_timeout_s, client_t=self._last_dispatch_client_t
