@@ -403,6 +403,16 @@ public enum BrainLaunch {
         public static func staysLocal(brainReported: Bool?) -> Bool { brainReported == true }
     }
 
+    /// Plan preview and browser lane flags for `serve`. Only fixed values and a
+    /// port number pass, so a stored setting can never inject another flag.
+    public static func automationArguments(planPreview: Bool, browserLanePort: Int) -> [String] {
+        var out = ["--plan-preview", planPreview ? "long" : "off"]
+        if (1024...65535).contains(browserLanePort) {
+            out += ["--browser-lane", "127.0.0.1:\(browserLanePort)"]
+        }
+        return out
+    }
+
     /// Pick the command: the brain bundled in the app (DMG build), then the
     /// recorded venv Python, then the venv next to the app, then `uv run` in
     /// the repo. `exists` is injected for tests. The model goes as

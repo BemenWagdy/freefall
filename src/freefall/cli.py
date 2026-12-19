@@ -1559,6 +1559,12 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--runs-dir", help="write a JSONL timing log per app session here (local only)")
     serve.add_argument("--pointer", help="pointer lane for `point` lines: dexter or dexter:ws://host:port/ws")
     serve.add_argument(
+        "--plan-preview", choices=["long", "always", "off"], help="show an outline to approve before a task acts"
+    )
+    serve.add_argument(
+        "--browser-lane", metavar="127.0.0.1:PORT", help="read the Chromium tab in front through this DevTools port"
+    )
+    serve.add_argument(
         "--only-named-hosted",
         action="store_true",
         help="use a hosted safety checker or speech-to-text only when you named it (config file, "
@@ -1600,6 +1606,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sched = sub.add_parser("schedule", help="scheduled tasks: run a task at set times while Freefall runs")
     sched.add_argument("--config", help="TOML config path")
+    sched.add_argument("--json", action="store_true", help="one JSON object (Freefall.app reads it)")
     ssub = sched.add_subparsers(dest="schedule_cmd")
     ssub.add_parser("list", help="show schedules (the default)")
     sa = ssub.add_parser(
@@ -1621,6 +1628,47 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _schedule_json(args, cfg, store, now) -> int:
+    """`schedule --json ...`: do the action, then print every schedule as one
+    JSON line (ASCII only, so any locale's stdout can carry it)."""
+    from .schedules import ScheduleError, describe_days
+
+    out = {"ok": True, "error": None, "enabled": bool(cfg.schedules), "schedules": []}
+    try:
+        match args.schedule_cmd or "list":
+            case "add":
+                store.add(args.text, args.at, args.days, now)
+            case "approve":
+                store.change(args.id, approved=True)
+            case "pause":
+                store.change(args.id, paused=True)
+            case "resume":
+                store.change(args.id, paused=False, last_slot=now.isoformat(timespec="seconds"))
+            case "remove":
+                store.remove(args.id)
+    except ScheduleError as exc:
+        out.update(ok=False, error=str(exc))
+    try:
+        for s in store.all():
+            nxt = None if s.paused else s.next_slot(now)
+            out["schedules"].append(
+                {
+                    "id": s.id,
+                    "text": s.text,
+                    "at": s.at,
+                    "days": describe_days(s.days),
+                    "paused": s.paused,
+                    "approved": s.approved,
+                    "next": nxt.strftime("%a %d %b %H:%M") if nxt else None,
+                    "last": s.last_result,
+                }
+            )
+    except ScheduleError as exc:
+        out.update(ok=False, error=out["error"] or str(exc))
+    print(json.dumps(out, ensure_ascii=True))
+    return 0 if out["ok"] else 1
+
+
 def cmd_schedule(args) -> int:
     from datetime import datetime
 
@@ -1633,6 +1681,8 @@ def cmd_schedule(args) -> int:
         return 2
     store = ScheduleStore.in_data_dir(cfg.data_dir)
     now = datetime.now()
+    if getattr(args, "json", False):
+        return _schedule_json(args, cfg, store, now)
     try:
         match args.schedule_cmd or "list":
             case "add":
@@ -1884,6 +1934,16 @@ def cmd_serve(args):
     cfg = _config_from_args(args)
     if getattr(args, "runs_dir", None):
         cfg.log_sessions = True
+    if getattr(args, "plan_preview", None):
+        cfg.plan_preview = args.plan_preview
+    if getattr(args, "browser_lane", None) is not None:
+        from .act.page import PageLaneError, parse_address
+
+        try:
+            parse_address(args.browser_lane)  # loopback only
+            cfg.browser_lane = args.browser_lane
+        except PageLaneError as exc:
+            print(f"note: browser lane off: {exc}", flush=True)
     if getattr(args, "only_named_hosted", False):
         from .safety.egress import keep_unnamed_local
 

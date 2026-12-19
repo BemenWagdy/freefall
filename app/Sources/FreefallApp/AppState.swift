@@ -346,6 +346,25 @@ final class AppState: ObservableObject {
             brainSettingsChanged()
         }
     }
+    /// Show a short plan to approve before a longer task acts (brain --plan-preview).
+    @Published var planPreview: Bool {
+        didSet {
+            guard planPreview != oldValue else { return }
+            defaults.set(planPreview, forKey: "planPreview")
+            brainSettingsChanged()
+        }
+    }
+    /// Browser lane: the DevTools port of a Chromium browser started for
+    /// Freefall (brain --browser-lane 127.0.0.1:PORT); 0 = off.
+    @Published var browserLanePort: Int {
+        didSet {
+            let clamped = (1024...65535).contains(browserLanePort) ? browserLanePort : 0
+            if clamped != browserLanePort { browserLanePort = clamped; return }
+            guard browserLanePort != oldValue else { return }
+            defaults.set(browserLanePort, forKey: "browserLanePort")
+            brainSettingsChanged()
+        }
+    }
     @Published var liveProvider: String { didSet { defaults.set(liveProvider, forKey: "liveProvider") } }
     /// One line about the brain: who runs it, or what went wrong, in plain words.
     @Published var brainNote: String?
@@ -507,6 +526,9 @@ final class AppState: ObservableObject {
         privateApp = d.string(forKey: "privateApp") ?? ""
         consent = Disclosure.Consent()
         speechModel = LocalSpeechModel.named(d.string(forKey: "speechModel"))?.id ?? ""
+        planPreview = d.object(forKey: "planPreview") as? Bool ?? true
+        let storedPort = d.integer(forKey: "browserLanePort")
+        browserLanePort = (1024...65535).contains(storedPort) ? storedPort : 0
         liveProvider = LiveProviders.forApp(d.string(forKey: "liveProvider"))
         autoStartBrain = d.object(forKey: "autoStartBrain") as? Bool ?? true
         updateDaily = d.bool(forKey: "updateDailyCheck")  // off unless turned on
@@ -550,7 +572,24 @@ final class AppState: ObservableObject {
     /// The voice is set to stay on this Mac: the Whisper server or a speech
     /// model downloaded in Settings > Voice. Live, which streams the mic, stays off.
     var voiceKeptLocal: Bool { voiceLocal || !speechModel.isEmpty }
-    var brainArguments: [String] { BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, model: speechModel).serveArguments }
+    var brainArguments: [String] {
+        BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, model: speechModel).serveArguments
+            + BrainLaunch.automationArguments(planPreview: planPreview, browserLanePort: browserLanePort)
+    }
+
+    /// Starts Chrome on its own Freefall profile with the DevTools port open
+    /// on loopback (the user clicked the button; Freefall never does this by itself).
+    func openBrowserForFreefall() {
+        let port = browserLanePort == 0 ? 9222 : browserLanePort
+        if browserLanePort == 0 { browserLanePort = port }
+        let profile = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".freefall/chrome-profile").path
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        p.arguments = ["-na", "Google Chrome", "--args", "--remote-debugging-port=\(port)",
+                       "--remote-debugging-address=127.0.0.1", "--user-data-dir=\(profile)", "--no-first-run"]
+        try? p.run()
+    }
 
     /// What the connected brain says about its speech-to-text
     /// (`session.created.voice_local`); nil before it says so or for an older brain.

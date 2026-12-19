@@ -132,6 +132,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     /// Opening Freefall again (Dock, Finder, Spotlight) opens the command box,
     /// so it is reachable even when the menu-bar icon hides behind the notch.
+    /// `freefall://run?text=...` (Shortcuts, Siri, a script, a link): the
+    /// request is shown and runs only when the user clicks Run, since any app
+    /// or web page can open such a link.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            guard let text = RunLink.request(from: url) else { continue }
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "Run this request with Freefall?"
+            alert.informativeText = "\u{201C}\(text)\u{201D}\n\nA link or another app asked for it. It runs in your current mode (\(state.mode.rawValue))."
+            alert.addButton(withTitle: "Run")
+            alert.addButton(withTitle: "Cancel")
+            if alert.runModal() == .alertFirstButtonReturn {
+                state.ask(text)
+            }
+        }
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !state.onboarded { show("onboarding") } else { openCommandBox() }
         return false

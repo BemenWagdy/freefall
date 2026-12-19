@@ -24,6 +24,11 @@ struct SettingsView: View {
     @ViewState var pane: Pane? = .general
     @StateObject var mic = MicrophonePermission()
     @StateObject var appNotes = AppNotesModel()
+    @StateObject var schedules = SchedulesModel()
+    @State private var scheduleText = ""
+    @State private var scheduleTime = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
+    @State private var scheduleDays = "weekdays"
+    @State private var removeSchedule: Int?
     @ViewState var reportNote: String?
     @ViewState var noteApp = ""
     @ViewState var noteText = ""
@@ -111,6 +116,8 @@ struct SettingsView: View {
             }
             startupSection
             safetySection
+            automationSection
+            schedulesSection
             brainSection
             Section(header: FormHeader("Setup")) {
                 LabeledContent("Onboarding") {
@@ -495,6 +502,94 @@ struct SettingsView: View {
 
     /// Per-app notes (#143): the brain keeps them and sends an app's notes
     /// only while that app is the one Freefall works in or the one in front.
+    var automationSection: some View {
+        Section(header: FormHeader("Automation")) {
+            Toggle(isOn: $state.planPreview) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Show the plan before a longer task")
+                    Text("For requests of 8 words or more, Freefall lists its steps first. Click Now or say \u{201C}yes\u{201D} to run them.")
+                        .font(T.callout).foregroundStyle(P.ink2)
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Browser lane")
+                    Spacer()
+                    if state.browserLanePort == 0 {
+                        Text("Off").foregroundStyle(P.ink2)
+                    } else {
+                        Text("Port \(String(state.browserLanePort))").font(T.mono).foregroundStyle(P.ink2)
+                        Button("Turn off") { state.browserLanePort = 0 }
+                    }
+                    Button("Open Chrome for Freefall") { state.openBrowserForFreefall() }
+                }
+                Text("Reads the buttons, labels and values of the page in front from a Chrome window on its own Freefall profile, so web tasks click the right thing. Password and card fields are never read. Your everyday Chrome is not touched.")
+                    .font(T.callout).foregroundStyle(P.ink2)
+            }
+            LabeledContent("Make files directly") {
+                Text("Decks and documents go to Documents/Freefall").foregroundStyle(P.ink2)
+            }
+        }
+    }
+
+    var schedulesSection: some View {
+        Section(header: FormHeader("Scheduled tasks")) {
+            Text("Run a task at set times while Freefall is open and the Mac is awake and unlocked. A new schedule only shows its plan (Dry-run) until you approve it. Missed times are reported, never run late.")
+                .font(T.callout).foregroundStyle(P.ink2)
+            if !schedules.answer.enabled {
+                Text("Schedules are off in the brain's config (schedules = false).").font(T.callout).foregroundStyle(P.ink3)
+            }
+            ForEach(schedules.answer.schedules) { s in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(s.text).lineLimit(2)
+                        Spacer()
+                        Text("\(s.at) \(s.days)").font(T.mono).foregroundStyle(P.ink2)
+                    }
+                    HStack(spacing: 8) {
+                        Text(s.paused ? "Paused" : (s.approved ? (s.next.map { "Next: \($0)" } ?? "") : "Dry-run until approved"))
+                            .font(T.caption).foregroundStyle(s.approved || s.paused ? P.ink2 : P.hold)
+                        Spacer()
+                        if !s.approved { Button("Approve") { schedules.act("approve", id: s.id) } }
+                        Button(s.paused ? "Resume" : "Pause") { schedules.act(s.paused ? "resume" : "pause", id: s.id) }
+                        Button("Remove") { removeSchedule = s.id }
+                    }
+                    .disabled(schedules.working)
+                    if let last = s.last { Text("Last: \(last)").font(T.caption).foregroundStyle(P.ink3).lineLimit(2) }
+                }
+            }
+            TextField("Task", text: $scheduleText, prompt: Text("Export last week's numbers to a spreadsheet"))
+            HStack {
+                DatePicker("At", selection: $scheduleTime, displayedComponents: .hourAndMinute)
+                Picker("On", selection: $scheduleDays) {
+                    ForEach(Schedules.dayChoices, id: \.value) { Text($0.label).tag($0.value) }
+                }
+            }
+            Button("Add schedule") {
+                let f = DateFormatter()
+                f.locale = Locale(identifier: "en_US_POSIX")
+                f.dateFormat = "HH:mm"
+                schedules.add(at: f.string(from: scheduleTime), days: scheduleDays, text: scheduleText) { ok in
+                    if ok { scheduleText = "" }
+                }
+            }
+            .disabled(schedules.working || scheduleText.trimmingCharacters(in: .whitespaces).isEmpty)
+            if let why = schedules.error { Text(why).font(T.callout).foregroundStyle(.red) }
+        }
+        .confirmationDialog(
+            "Remove this schedule?",
+            isPresented: Binding(get: { removeSchedule != nil }, set: { if !$0 { removeSchedule = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Remove", role: .destructive) {
+                if let id = removeSchedule { schedules.act("remove", id: id) }
+                removeSchedule = nil
+            }
+            Button("Cancel", role: .cancel) { removeSchedule = nil }
+        }
+        .onAppear { schedules.refresh() }
+    }
+
     var appNotesSection: some View {
         Section(header: FormHeader("Notes for one app")) {
             Text("Instructions the model follows in one app only, such as how to sign emails in your mail app. An app's notes are sent only with requests while that app is the one Freefall works in or the one in front, never for other apps. They never turn confirmations off.")
@@ -505,7 +600,7 @@ struct SettingsView: View {
                     .font(T.callout).foregroundStyle(P.ink3)
             }
             ForEach(appNotes.answer.appNames, id: \.self) { app in
-                LabeledContent(app) {
+                LabeledContent(app == "*" ? "Every app" : app) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
                             // Keyed by position, never by the text: two equal notes
@@ -521,6 +616,7 @@ struct SettingsView: View {
             }
             Picker("App", selection: $noteApp) {
                 Text("Choose a running app").tag("")
+                Text("Every app").tag("*")
                 ForEach(appNotes.choices, id: \.self) { Text($0).tag($0) }
             }
             TextField("Note", text: $noteText, prompt: Text("One line, up to 200 characters"))

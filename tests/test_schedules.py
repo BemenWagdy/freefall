@@ -166,3 +166,20 @@ def test_missed_slots_are_reported_not_run(store):
         assert session.started == [] and "missed" in said[0]
 
     asyncio.run(go())
+
+
+def test_the_json_command_the_app_reads(tmp_path, capsys):
+    import json
+
+    from freefall.cli import main
+
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(f'data_dir = "{tmp_path}"\n')
+    assert (
+        main(["schedule", "--config", str(cfg), "--json", "add", "--at", "08:30", "--days", "mon", "check sales"]) == 0
+    )
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert out["ok"] and out["schedules"][0]["text"] == "check sales" and out["schedules"][0]["approved"] is False
+    assert main(["schedule", "--config", str(cfg), "--json", "approve", "9"]) == 1
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert out["error"] == "no schedule 9" and len(out["schedules"]) == 1
