@@ -50,11 +50,11 @@ async def send(ws, kind, **data):
     await ws.send(json.dumps(dict(type=kind, data=data)))
 
 
-async def run(mode, observed, monkeypatch):
+async def run(mode, observed, monkeypatch, turns=None, sent=None):
     """One task: the model opens Safari, then says done. The client answers
     the open with `observed`. Returns what the model was told each turn."""
     as_brain_host(monkeypatch, "macos")
-    planner = Planner(['open "Safari"\n', 'done "Safari is open"\n'])
+    planner = Planner(turns or ['open "Safari"\n', 'done "Safari is open"\n'])
     monkeypatch.setattr("freefall.server.session.get_provider", lambda *a, **k: planner)
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")  # never used: the stub plans
     hub = Hub(
@@ -99,6 +99,8 @@ async def run(mode, observed, monkeypatch):
                     if event["type"] != "computer.commands":
                         continue
                     for c in event["data"]["cmds"]:
+                        if sent is not None:
+                            sent.append(c["line"])
                         obs = observed if c["line"].startswith("open") else {"via": "noop"}
                         result = dict(cmd_id=c["cmd_id"], at=float(seq) + 0.5, ok=True, observed=obs)
                         await send(ws, "computer.command.results", results=[result])
@@ -129,3 +131,27 @@ def test_background_open_says_the_app_stays_behind_and_keys_go_to_it(monkeypatch
 def test_no_note_when_the_open_does_not_leave_an_app_behind(monkeypatch, mode, observed):
     told = asyncio.run(run(mode, observed, monkeypatch))
     assert not any(NOTE in t for t in told)
+
+
+def test_a_second_open_of_the_same_app_is_skipped_and_explained(monkeypatch):
+    """#1051: models ignored the note and spent turn after turn on open + wait."""
+    sent: list[str] = []
+    turns = ['open "Microsoft PowerPoint"\n', 'open "PowerPoint"\nwait 100\n', 'done "ok"\n']
+    told = asyncio.run(run("background", {"via": "workspace", "open": "app"}, monkeypatch, turns, sent))
+    assert sum(line.startswith("open") for line in sent) == 1  # the second open never reached the Mac
+    assert 'open "PowerPoint" was not run: that app is already open from earlier in this task' in told[2]
+
+
+def test_opening_a_different_app_still_runs(monkeypatch):
+    sent: list[str] = []
+    turns = ['open "Safari"\n', 'open "Notes"\n', 'done "ok"\n']
+    asyncio.run(run("background", {"via": "workspace", "open": "app"}, monkeypatch, turns, sent))
+    assert sum(line.startswith("open") for line in sent) == 2
+
+
+def test_drive_mode_never_skips_an_open(monkeypatch):
+    sent: list[str] = []
+    turns = ['open "Safari"\n', 'open "Safari"\n', 'done "ok"\n']
+    obs = {"via": "workspace", "open": "app", "opened_app": "Safari"}
+    asyncio.run(run("drive", obs, monkeypatch, turns, sent))
+    assert sum(line.startswith("open") for line in sent) == 2

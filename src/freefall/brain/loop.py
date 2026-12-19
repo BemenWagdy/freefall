@@ -103,6 +103,15 @@ RETARGET_POLL_S = 0.05
 # cannot change and more turns only repeat the refusal.
 REFUSED_TURNS_LIMIT = 3
 REFUSED_STUCK = "every line was refused"
+# Told instead of running an `open` of an app this task already opened in
+# Background mode (#1051): the hint above is advice a model can ignore, and
+# runs still spent turn after turn on `open "App"` + `wait`.
+BACKGROUND_REOPEN_SKIPPED = (
+    "{line} was not run: that app is already open from earlier in this task. In Background mode it stays "
+    "behind the window in front and never shows in the screenshot, so opening it again changes nothing. "
+    "Keys and typing already go to it: carry on with the next step (for example a keyboard shortcut), or "
+    "write done if the task is finished."
+)
 # Told after an app opened in Background mode (the client said `open: app`).
 BACKGROUND_OPENED = (
     "{line} ran. In Background mode the app opens but stays behind the window in front, so the screenshot "
@@ -508,6 +517,7 @@ class Brain:
         self._stroke_points = 0
         self._stroke_capped = False
         self._opened: str | None = None  # name of the last `open "..."` that ran
+        self._bg_opened: list[str] = []  # apps this task opened in Background mode (#1051)
         self.said: list[str] = []  # say lines, in order (guide answers, follow-up context)
         # Verbs this turn ran (refused and denied lines included): a turn of
         # only say (and note/task) lines is a question to the user.
@@ -1437,6 +1447,12 @@ class Brain:
         seq0 = getattr(self.ring, "seq", None)
         if refocus_error:
             res = ExecResult(cmd, error=refocus_error)
+        elif self._background_reopen(cmd):
+            # Nothing is posted: the app is open already and stays behind.
+            res = ExecResult(cmd, posted_t=self.clock.now())
+            timing.extra["reopen_skipped"] = True
+            self._log("background_reopen_skipped", line=cmd.raw)
+            self.feedback.append(BACKGROUND_REOPEN_SKIPPED.format(line=cmd.as_written))
         else:
             res = await self.executor.execute(
                 replace(cmd, args={**cmd.args, "ax_only": True}) if verdict.fast else cmd, frame
@@ -1510,7 +1526,10 @@ class Brain:
                 self._opened = None
             else:
                 self._opened = res.opened_app or cmd.args["text"]
-            if self.cfg.background and res.opened_kind == "app":
+            if self.cfg.background and res.opened_kind == "app" and not timing.extra.get("reopen_skipped"):
+                self._bg_opened.append(cmd.args["text"])
+                if res.opened_app:
+                    self._bg_opened.append(res.opened_app)
                 # Background never brings an app forward, so the next
                 # screenshot still shows the old app in front. Without this a
                 # model opened the app again and again ("switch to safari"
@@ -1524,6 +1543,15 @@ class Brain:
             self.feedback.append(f"{cmd.as_written} failed: {res.error}")
             self._stop_on_refused(cmd, f"{cmd.verb} failed: {res.error}")
         self._finish_timing(timing)
+
+    def _background_reopen(self, cmd: Command) -> bool:
+        """An `open` of an app this task already opened in Background mode."""
+        if cmd.verb != "open" or not self.cfg.background or self.cfg.dry_run or not self._bg_opened:
+            return False
+        target = str(cmd.args.get("text", "")).strip()
+        if not target or SCHEME.match(target):
+            return False
+        return any(same_app(prev, target) and same_app(target, prev) for prev in self._bg_opened)
 
     def _stop_on_refused(self, cmd: Command, why: str) -> None:
         # A release counts too: a declined `release mouse` lets go where the
