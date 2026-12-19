@@ -180,8 +180,14 @@ def sends_keys(cmd: Command) -> bool:
     return cmd.verb == "hold" and cmd.args.get("key") != "mouse"
 
 
+PLAN_STEPS = 8
+PLAN_TIMEOUT_S = 25.0
+
+
 @dataclass
 class BrainConfig:
+    # Plan preview: tasks of at least this many words get an outline to approve first.
+    plan_preview_words: int = 8
     max_turns: int = 6
     max_seconds: float = 120.0
     max_tokens: int = 600
@@ -442,6 +448,10 @@ class Brain:
         self.app_notes = app_notes
         # Browser lane (act/page.py): reads the Chromium tab in front; None = off.
         self.page_lane = page_lane
+        # Plan preview: an async callable(list[str]) -> bool that shows the
+        # outline to the user; None = no preview (set per task by the session).
+        self.approve_plan = None
+        self.plan_outline: list[str] = []
         # Pointer lane for `point "..."` lines; None = not available here.
         self.pointer = pointer
         # Accessibility element tables from the client (elements.ElementStore);
@@ -1812,6 +1822,7 @@ class Brain:
             app_notes=self.app_notes.for_app(self.notes_app()) if self.app_notes else None,
             every_app_notes=self.app_notes.every_app() if self.app_notes else None,
             page_elements=await self._page_elements(),
+            plan_outline=self.plan_outline or None,
         )
         context = build_context(**parts)
         # Private hints (the user's memory) and per-app notes reach the model but never the run log.
@@ -2191,6 +2202,39 @@ class Brain:
             return False
         return rect[2] * rect[3] < self.cfg.replan_min_area * f.width * f.height
 
+    async def _outline(self, task: str, frame) -> list[str]:
+        """At most PLAN_STEPS short steps for the user to check before the
+        task acts, from one model call with the current screenshot; [] when
+        the model gives none or takes too long (the task then runs as before)."""
+        from ..redact import redact
+
+        messages = [
+            Message(
+                "system",
+                "You plan tasks on a computer for a user to check before anything happens. Reply with only a "
+                f"numbered list of at most {PLAN_STEPS} short steps in plain words, one per line. "
+                "No commands, coordinates or explanations.",
+            ),
+            Message("user", f"Task: {task}\nThe screenshot shows the screen now."),
+        ]
+        text = ""
+        try:
+            async with asyncio.timeout(PLAN_TIMEOUT_S):
+                images = [frame] if getattr(self.provider, "supports_images", True) else []
+                async for delta in self.provider.stream(messages, images=images, max_tokens=300):
+                    text += delta
+        except Exception as exc:  # a slow or failing model never blocks the task
+            self._log("plan_outline_failed", error=str(exc)[:200])
+            return []
+        steps = []
+        for line in text.splitlines():
+            m = re.match(r"^\s*(?:\d+[.)]|[-*•])\s*(.+)", line)
+            if m:
+                step = " ".join(redact(m.group(1)).split()).strip("*_ ")[:100]
+                if step and step.isprintable():
+                    steps.append(step)
+        return steps[:PLAN_STEPS]
+
     def _page_lane_front(self):
         """The browser lane, when it is on and a Chromium browser is in front."""
         if self.page_lane is None or self.cfg.dry_run:
@@ -2426,6 +2470,14 @@ class Brain:
             )
         utterance = self.transcript[-1] if self.transcript else task
         await self.ground_target(utterance, self.ring.newest() or first)
+        if self.approve_plan is not None and not self.cfg.dry_run and not self.cfg.guide:
+            if len(task.split()) >= self.cfg.plan_preview_words:
+                outline = await self._outline(task, self.ring.newest() or first)
+                if outline:
+                    if not await self.approve_plan(outline):
+                        return RunResult("stopped", summary="plan not approved")
+                    self.plan_outline = outline
+                    self._log("plan_approved", steps=len(outline))
         result = RunResult("max_turns")
         turn = 0
         reread = False  # this turn was already planned again after an unreadable reply (#1060)

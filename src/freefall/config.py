@@ -305,6 +305,9 @@ class Config:
     # Browser lane (act/page.py): "127.0.0.1:9222" reads the active tab of a
     # Chromium browser the user started with remote debugging. "" = off.
     browser_lane: str = ""
+    # Plan preview: before a task you typed or said acts, show a short outline
+    # to approve. "long" = tasks of 8 words or more, "always", or "off".
+    plan_preview: str = "long"
 
     key_envs: dict[str, list[str]] = field(default_factory=lambda: {k: list(v) for k, v in DEFAULT_KEY_ENVS.items()})
     base_urls: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_BASE_URLS))

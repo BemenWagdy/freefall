@@ -430,6 +430,26 @@ class Session:
         finally:
             self.pending.pop(key, None)
 
+    async def approve_plan(self, steps: list[str]) -> bool:
+        """Show the outline in the confirmation pill; True when the user
+        approves (Now, or a spoken yes). The countdown means no."""
+        key = uuid.uuid4().hex
+        await self.label("Check the plan")
+        self.confirm_key = key
+        try:
+            approved = await self.request(
+                key,
+                "confirm.request",
+                60,
+                confirm_id=key,
+                summary="run this plan: " + "; ".join(f"{n}. {s}" for n, s in enumerate(steps, 1)),
+                countdown_s=60,
+            )
+        finally:
+            self.confirm_key = None
+        await self.label("Working" if approved is True else "Listening")
+        return approved is True
+
     async def answer_by_voice(self, text: str) -> bool:
         """While a confirmation waits: a spoken "yes" approves it, a "no"
         declines it (push to talk is the user's own key). Anything else is
@@ -444,7 +464,7 @@ class Session:
         # Closes the app's confirmation pill (it got no click).
         await self.emit(
             "computer.safety.finished",
-            cmd_id=getattr(self, "cmd_id", None),
+            cmd_id=getattr(self, "cmd_id", None) or "plan",
             outcome="allow" if answer else "block",
             risk=0.0,
             reason="approved by voice" if answer else "declined by voice",
@@ -1172,6 +1192,10 @@ class Session:
             self.mode = previous
             raise
         t = self.tasks.activate(key) if key else self.tasks.add(text, activate=True)
+        preview = getattr(self.cfg, "plan_preview", "long")
+        if user and routine is None and key is None and preview in ("long", "always"):
+            b.approve_plan = self.approve_plan  # only tasks the user typed or said
+            b.cfg.plan_preview_words = 0 if preview == "always" else 8
         if self.telemetry:
             self.telemetry.event("task_start", task_id=t.id, mode=self.mode)
         if user:

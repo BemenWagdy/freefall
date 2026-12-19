@@ -322,6 +322,7 @@ def build_context(
     app_notes: tuple[str, list[str]] | None = None,
     every_app_notes: list[str] | None = None,
     page_elements: list[str] | None = None,
+    plan_outline: list[str] | None = None,
 ) -> str:
     d = frame.display
     grid = space == "norm1000"
@@ -332,6 +333,9 @@ def build_context(
         lines.append("Tasks:\n" + tasks_summary)
     if notes:
         lines.append("Notes: " + " | ".join(notes[-5:]))
+    if plan_outline:
+        lines.append("Plan the user approved (follow it; adapt if the screen differs):")
+        lines.extend(f"{n}. {plain_note(step)}" for n, step in enumerate(plan_outline, 1))
     every = [plain for plain in map(plain_note, every_app_notes or []) if plain]
     if every:
         lines.append(
