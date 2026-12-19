@@ -526,8 +526,12 @@ struct SettingsView: View {
                 Text("Reads the buttons, labels and values of the page in front from a Chrome window on its own Freefall profile, so web tasks click the right thing. Password and card fields are never read. Your everyday Chrome is not touched.")
                     .font(T.callout).foregroundStyle(P.ink2)
             }
-            LabeledContent("Make files directly") {
-                Text("Decks and documents go to Documents/Freefall").foregroundStyle(P.ink2)
+            Toggle(isOn: $state.liveFiles) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Build decks live in PowerPoint")
+                    Text("Watch the slides appear one by one, in a built-in PowerPoint theme. Off: the finished file opens at once. Files go to Documents/Freefall.")
+                        .font(T.callout).foregroundStyle(P.ink2)
+                }
             }
         }
     }

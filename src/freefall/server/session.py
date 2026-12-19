@@ -1210,6 +1210,7 @@ class Session:
                 f"Lines that already ran then: {done}. Look at the screen, do not redo finished steps, "
                 "and avoid what made it stop."
             )
+        b.cfg.live_files = bool(getattr(self.cfg, "live_files", False))
         preview = getattr(self.cfg, "plan_preview", "long")
         if user and routine is None and key is None and resume is None and preview in ("long", "always"):
             b.approve_plan = self.approve_plan  # only tasks the user typed or said

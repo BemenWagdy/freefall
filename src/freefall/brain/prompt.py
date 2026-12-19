@@ -327,6 +327,7 @@ def build_context(
     every_app_notes: list[str] | None = None,
     page_elements: list[str] | None = None,
     plan_outline: list[str] | None = None,
+    app_guide: tuple[str, list[str]] | None = None,
 ) -> str:
     d = frame.display
     grid = space == "norm1000"
@@ -340,6 +341,9 @@ def build_context(
     if plan_outline:
         lines.append("Plan the user approved (follow it; adapt if the screen differs):")
         lines.extend(f"{n}. {plain_note(step)}" for n, step in enumerate(plan_outline, 1))
+    if app_guide:
+        lines.append(f"How {app_guide[0]} works (Freefall's guide for this app):")
+        lines.extend(f"- {line}" for line in app_guide[1])
     every = [plain for plain in map(plain_note, every_app_notes or []) if plain]
     if every:
         lines.append(

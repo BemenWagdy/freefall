@@ -23,7 +23,7 @@ from ..act.executor import ExecResult, type_refusal
 from ..act.focus import FrontApp, bring_to_front
 from ..act.mapping import Mapping
 from ..clock import ActionTiming, SessionClock
-from .. import draw
+from .. import app_guides, draw
 from ..commands import (
     GUIDE_VERBS,
     MAKE_VERBS,
@@ -185,10 +185,19 @@ PLAN_STEPS = 8
 PLAN_TIMEOUT_S = 25.0
 
 
+# A long `wait` (at least this) is timed by the brain: it ends once the screen
+# has been still for QUICK_WAIT_QUIET_S, after at least QUICK_WAIT_FLOOR_S.
+QUICK_WAIT_MIN_MS = 1500
+QUICK_WAIT_FLOOR_S = 0.8
+QUICK_WAIT_QUIET_S = 1.2
+
+
 @dataclass
 class BrainConfig:
     # Plan preview: tasks of at least this many words get an outline to approve first.
     plan_preview_words: int = 8
+    # Decks: build them on screen in PowerPoint, slide by slide (office_live).
+    live_files: bool = False
     max_turns: int = 6
     max_seconds: float = 120.0
     max_tokens: int = 600
@@ -1463,6 +1472,8 @@ class Brain:
             res = ExecResult(cmd, error=refocus_error)
         elif cmd.verb in MAKE_VERBS:
             res = await self._make_file(cmd)
+        elif cmd.verb == "wait" and cmd.args["ms"] >= QUICK_WAIT_MIN_MS and not self.cfg.dry_run:
+            res = await self._quick_wait(cmd)
         elif self._background_reopen(cmd):
             # Nothing is posted: the app is open already and stays behind.
             res = ExecResult(cmd, posted_t=self.clock.now())
@@ -1826,6 +1837,7 @@ class Brain:
             every_app_notes=self.app_notes.every_app() if self.app_notes else None,
             page_elements=await self._page_elements(),
             plan_outline=self.plan_outline or None,
+            app_guide=app_guides.for_context(self.notes_app(), self.task or ""),
         )
         context = build_context(**parts)
         # Private hints (the user's memory) and per-app notes reach the model but never the run log.
@@ -2231,6 +2243,11 @@ class Brain:
             )
             return ExecResult(cmd, posted_t=self.clock.now())
         path = office.new_path(outline.title, ".pptx" if kind == "deck" else ".docx")
+        if kind == "deck" and self.cfg.live_files and app == "Microsoft PowerPoint":
+            live = await self._make_deck_live(cmd, outline, path, app)
+            if live is not None:
+                return live
+            path = office.new_path(outline.title, ".pptx")  # fall back to the finished file
         build = office.build_deck if kind == "deck" else office.build_doc
         try:
             n = await asyncio.to_thread(build, outline, path)
@@ -2244,6 +2261,55 @@ class Brain:
             + (f"; it did not open: {error}" if error else ". It is on screen now; edit it there if needed.")
         )
         return ExecResult(cmd, posted_t=self.clock.now(), error=error, opened_app=None if error else app)
+
+    async def _quick_wait(self, cmd: Command) -> ExecResult:
+        """A long `wait` ends early once the screen has been still for
+        QUICK_WAIT_QUIET_S (a page finished loading), never before
+        QUICK_WAIT_FLOOR_S and never after the time the model asked for."""
+        start = self.clock.now()
+        deadline = start + cmd.args["ms"] / 1000
+        last_change = start
+        while not self._stopping():
+            now = self.clock.now()
+            for f in self.ring.latest(8):
+                if f.changed and f.t > last_change:
+                    last_change = f.t
+            if now >= deadline:
+                break
+            if now - start >= QUICK_WAIT_FLOOR_S and now - last_change >= QUICK_WAIT_QUIET_S:
+                waited = now - start
+                self._log("quick_wait", asked_ms=cmd.args["ms"], waited_ms=round(waited * 1000))
+                self.feedback.append(f"{cmd.as_written} ended after {waited:.1f} s: the screen had stopped changing.")
+                break
+            await asyncio.sleep(0.15)
+        return ExecResult(cmd, posted_t=self.clock.now())
+
+    async def _make_deck_live(self, cmd: Command, outline, path, app) -> ExecResult | None:
+        """Write the title slide, open it, add the rest on screen. None when
+        it could not start (the caller then makes the finished file)."""
+        from ..act import office, office_live
+
+        try:
+            await asyncio.to_thread(office.build_seed, outline, path)
+        except Exception:
+            return None
+        error = await office.open_file(path, app, background=self.cfg.background)
+        if error:
+            return None
+        self.print(f"building {path.name} live in {app}")
+        n, error = await office_live.fill_deck(outline, path)
+        self._log("file_made", kind="deck", count=n or 0, app=app, live=True, error=error or "")
+        if error:
+            self.feedback.append(
+                f"Started {path.name} in {app} (Documents/Freefall) but stopped: {error}. "
+                "Finish it on screen or make it again."
+            )
+            return ExecResult(cmd, posted_t=self.clock.now(), error=f"deck: {error}")
+        self.feedback.append(
+            f"Built {path.name} ({n or len(outline.sections) + 1} slides) live in {app} and saved it "
+            "in Documents/Freefall. It is on screen now."
+        )
+        return ExecResult(cmd, posted_t=self.clock.now(), opened_app=app)
 
     async def _outline(self, task: str, frame) -> list[str]:
         """At most PLAN_STEPS short steps for the user to check before the

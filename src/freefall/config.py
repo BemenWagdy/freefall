@@ -313,6 +313,9 @@ class Config:
     # Off unless asked: Freefall.app passes --plan-preview (Settings toggle),
     # so scripts and other clients with no one to approve are not held.
     plan_preview: str = "off"
+    # Build decks on screen in PowerPoint, slide by slide, instead of writing
+    # the finished file and opening it (Freefall.app: --live-files).
+    live_files: bool = False
 
     key_envs: dict[str, list[str]] = field(default_factory=lambda: {k: list(v) for k, v in DEFAULT_KEY_ENVS.items()})
     base_urls: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_BASE_URLS))

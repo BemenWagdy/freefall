@@ -354,6 +354,14 @@ final class AppState: ObservableObject {
             brainSettingsChanged()
         }
     }
+    /// Decks are built on screen in PowerPoint, slide by slide (brain --live-files).
+    @Published var liveFiles: Bool {
+        didSet {
+            guard liveFiles != oldValue else { return }
+            defaults.set(liveFiles, forKey: "liveFiles")
+            brainSettingsChanged()
+        }
+    }
     /// Browser lane: the DevTools port of a Chromium browser started for
     /// Freefall (brain --browser-lane 127.0.0.1:PORT); 0 = off.
     @Published var browserLanePort: Int {
@@ -527,6 +535,7 @@ final class AppState: ObservableObject {
         consent = Disclosure.Consent()
         speechModel = LocalSpeechModel.named(d.string(forKey: "speechModel"))?.id ?? ""
         planPreview = d.object(forKey: "planPreview") as? Bool ?? true
+        liveFiles = d.object(forKey: "liveFiles") as? Bool ?? true
         let storedPort = d.integer(forKey: "browserLanePort")
         browserLanePort = (1024...65535).contains(storedPort) ? storedPort : 0
         liveProvider = LiveProviders.forApp(d.string(forKey: "liveProvider"))
@@ -574,7 +583,8 @@ final class AppState: ObservableObject {
     var voiceKeptLocal: Bool { voiceLocal || !speechModel.isEmpty }
     var brainArguments: [String] {
         BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, model: speechModel).serveArguments
-            + BrainLaunch.automationArguments(planPreview: planPreview, browserLanePort: browserLanePort)
+            + BrainLaunch.automationArguments(planPreview: planPreview, browserLanePort: browserLanePort,
+                                              liveFiles: liveFiles)
     }
 
     /// Starts Chrome on its own Freefall profile with the DevTools port open

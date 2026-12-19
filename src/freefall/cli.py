@@ -1561,6 +1561,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument(
         "--plan-preview", choices=["long", "always", "off"], help="show an outline to approve before a task acts"
     )
+    serve.add_argument("--live-files", action="store_true", help="build decks on screen in PowerPoint")
     serve.add_argument(
         "--browser-lane", metavar="127.0.0.1:PORT", help="read the Chromium tab in front through this DevTools port"
     )
@@ -1936,6 +1937,8 @@ def cmd_serve(args):
         cfg.log_sessions = True
     if getattr(args, "plan_preview", None):
         cfg.plan_preview = args.plan_preview
+    if getattr(args, "live_files", False):
+        cfg.live_files = True
     if getattr(args, "browser_lane", None) is not None:
         from .act.page import PageLaneError, parse_address
 

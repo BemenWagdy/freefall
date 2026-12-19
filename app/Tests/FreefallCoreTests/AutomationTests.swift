@@ -39,5 +39,7 @@ import Testing
         #expect(BrainLaunch.automationArguments(planPreview: false, browserLanePort: 9222)
             == ["--plan-preview", "off", "--browser-lane", "127.0.0.1:9222"])
         #expect(BrainLaunch.automationArguments(planPreview: true, browserLanePort: 80) == ["--plan-preview", "long"])
+        #expect(BrainLaunch.automationArguments(planPreview: true, browserLanePort: 0, liveFiles: true)
+            == ["--plan-preview", "long", "--live-files"])
     }
 }

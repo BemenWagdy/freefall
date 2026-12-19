@@ -106,6 +106,23 @@ def available() -> dict[str, bool]:
     return out
 
 
+def build_seed(outline: Outline, path: Path) -> int:
+    """The title slide only, in the template's own placeholders, for
+    office_live to theme and fill on screen. Returns 1."""
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)  # 16:9
+    s = prs.slides.add_slide(prs.slide_layouts[0])
+    s.shapes.title.text = outline.title
+    if len(s.placeholders) > 1:
+        s.placeholders[1].text = outline.subtitle
+    path.parent.mkdir(parents=True, exist_ok=True)
+    prs.save(str(path))
+    return 1
+
+
 def build_deck(outline: Outline, path: Path) -> int:
     """Write the .pptx; returns the number of slides."""
     from pptx import Presentation

@@ -405,8 +405,9 @@ public enum BrainLaunch {
 
     /// Plan preview and browser lane flags for `serve`. Only fixed values and a
     /// port number pass, so a stored setting can never inject another flag.
-    public static func automationArguments(planPreview: Bool, browserLanePort: Int) -> [String] {
+    public static func automationArguments(planPreview: Bool, browserLanePort: Int, liveFiles: Bool = false) -> [String] {
         var out = ["--plan-preview", planPreview ? "long" : "off"]
+        if liveFiles { out.append("--live-files") }
         if (1024...65535).contains(browserLanePort) {
             out += ["--browser-lane", "127.0.0.1:\(browserLanePort)"]
         }
