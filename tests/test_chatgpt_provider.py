@@ -114,6 +114,17 @@ def test_find_codex_uses_trusted_folders_and_never_installs(tmp_path):
     assert chatgpt.find_codex(None, env={"FREEFALL_CODEX_BIN": str(exe)}, home=tmp_path / "x") == str(exe)
 
 
+@posix_only
+@pytest.mark.skipif(sys.platform != "darwin", reason="the ChatGPT desktop app is macOS only")
+def test_find_codex_finds_the_chatgpt_apps_codex_before_nvm(tmp_path):
+    """#2124: the ChatGPT app ships a signed-in Codex; a broken npm copy under nvm must not win."""
+    home = tmp_path / "home"
+    nvm = make_exe(home / ".nvm/versions/node/v22.0.0/bin/codex")
+    assert chatgpt.find_codex(None, env={"PATH": "/usr/bin"}, home=home) == str(nvm)
+    bundled = make_exe(home / "Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex")
+    assert chatgpt.find_codex(None, env={"PATH": "/usr/bin"}, home=home) == str(bundled)
+
+
 def unexpected_status(_):
     pytest.fail("doctor must not probe Codex login status")
 

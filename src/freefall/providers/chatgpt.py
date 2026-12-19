@@ -41,6 +41,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from collections import deque
 from glob import glob
 from pathlib import Path
@@ -179,9 +180,21 @@ def _candidate_dirs(home: Path) -> list[str]:
         str(home / ".bun/bin"),
         str(home / ".volta/bin"),
         str(home / ".cargo/bin"),
+        # The Codex that ships inside the ChatGPT desktop app, already signed in
+        # with the user's ChatGPT account (#2124). Before nvm, whose npm copies
+        # are often stale or broken.
+        *_chatgpt_app_codex_dirs(home),
     ]
     dirs += sorted(glob(str(home / ".nvm/versions/node/*/bin")), reverse=True)
     return dirs
+
+
+def _chatgpt_app_codex_dirs(home: Path) -> list[str]:
+    """The ChatGPT desktop app's bundled Codex folder, in /Applications or ~/Applications (macOS only)."""
+    if sys.platform != "darwin":
+        return []
+    rel = "ChatGPT.app/Contents/Resources/codex-cli/bin"
+    return [f"/Applications/{rel}", str(home / "Applications" / rel)]
 
 
 def ownership_issue() -> str | None:

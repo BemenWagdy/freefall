@@ -82,8 +82,12 @@ public enum ChatGPTPlan {
     /// folder cannot shadow a normal install. Kept in step with
     /// `_candidate_dirs` in src/freefall/providers/chatgpt.py.
     public static func candidateDirectories(home: String, nvmBins: [String] = []) -> [String] {
-        ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin",
-         "\(home)/.bun/bin", "\(home)/.volta/bin", "\(home)/.cargo/bin"] + nvmBins.sorted(by: >)
+        // The ChatGPT desktop app ships a Codex already signed in with the
+        // user's ChatGPT account (#2124); searched before nvm's npm copies.
+        let chatGPTApp = "ChatGPT.app/Contents/Resources/codex-cli/bin"
+        return ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin",
+                "\(home)/.bun/bin", "\(home)/.volta/bin", "\(home)/.cargo/bin",
+                "/Applications/\(chatGPTApp)", "\(home)/Applications/\(chatGPTApp)"] + nvmBins.sorted(by: >)
     }
 
     /// PATH folders that may be searched: absolute only. Empty, relative and
