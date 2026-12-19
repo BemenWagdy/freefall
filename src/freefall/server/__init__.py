@@ -294,8 +294,13 @@ async def serve(host, port, cfg):
         else:
             control = await asyncio.start_unix_server(hub.control, path)
         async with control:
+            from .scheduler import run_scheduler
+
+            scheduler = asyncio.create_task(run_scheduler(hub)) if getattr(cfg, "schedules", True) else None
             try:
                 await asyncio.Future()
             finally:
+                if scheduler is not None:
+                    scheduler.cancel()
                 # Before the control server closes: it would wait for them.
                 await hub.cancel_control()

@@ -1597,7 +1597,78 @@ def build_parser() -> argparse.ArgumentParser:
     nr.add_argument("app")
     nsub.add_parser("clear", help="forget all notes for all apps")
     notes.set_defaults(func=cmd_notes)
+
+    sched = sub.add_parser("schedule", help="scheduled tasks: run a task at set times while Freefall runs")
+    sched.add_argument("--config", help="TOML config path")
+    ssub = sched.add_subparsers(dest="schedule_cmd")
+    ssub.add_parser("list", help="show schedules (the default)")
+    sa = ssub.add_parser(
+        "add",
+        help='freefall schedule add --at 09:00 --days mon "export last week\'s numbers"; '
+        "runs are Dry-run until you approve the schedule",
+    )
+    sa.add_argument("--at", required=True, help="local time, HH:MM")
+    sa.add_argument("--days", default="daily", help="mon,tue,..., weekdays, weekends or daily (default)")
+    sa.add_argument("text")
+    for name, text in (
+        ("approve", "let a schedule act (its runs were Dry-run until now)"),
+        ("pause", "stop running a schedule, keep it"),
+        ("resume", "run a paused schedule again"),
+        ("remove", "delete a schedule"),
+    ):
+        ssub.add_parser(name, help=text).add_argument("id", type=int)
+    sched.set_defaults(func=cmd_schedule)
     return p
+
+
+def cmd_schedule(args) -> int:
+    from datetime import datetime
+
+    from .schedules import ScheduleError, ScheduleStore, describe_days
+
+    try:
+        cfg = _config_from_args(args)
+    except ConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    store = ScheduleStore.in_data_dir(cfg.data_dir)
+    now = datetime.now()
+    try:
+        match args.schedule_cmd or "list":
+            case "add":
+                s = store.add(args.text, args.at, args.days, now)
+                print(f"schedule {s.id}: {s.text!r} at {s.at} {describe_days(s.days)}")
+                print(f"its runs are Dry-run (plan only) until you approve it: freefall schedule approve {s.id}")
+            case "approve":
+                s = store.change(args.id, approved=True)
+                print(f"schedule {s.id} approved: its runs now act in the app's mode")
+            case "pause":
+                store.change(args.id, paused=True)
+                print(f"schedule {args.id} paused")
+            case "resume":
+                # Slots passed while paused are not missed runs.
+                store.change(args.id, paused=False, last_slot=now.isoformat(timespec="seconds"))
+                print(f"schedule {args.id} resumed")
+            case "remove":
+                store.remove(args.id)
+                print(f"schedule {args.id} removed")
+            case _:
+                schedules = store.all()
+                if not schedules:
+                    print('no schedules yet: freefall schedule add --at 09:00 --days weekdays "<task>"')
+                if not cfg.schedules:
+                    print("note: schedules = false in your config, so none run")
+                for s in schedules:
+                    state = "paused" if s.paused else ("approved" if s.approved else "dry-run until approved")
+                    nxt = s.next_slot(now)
+                    when = f", next {nxt:%a %d %b %H:%M}" if nxt and not s.paused else ""
+                    print(f"{s.id}. {s.text!r} at {s.at} {describe_days(s.days)} [{state}{when}]")
+                    if s.last_result:
+                        print(f"   last: {s.last_result}")
+    except ScheduleError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def _running_apps() -> list[tuple[str, str]]:
