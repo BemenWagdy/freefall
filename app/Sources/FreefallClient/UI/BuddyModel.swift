@@ -192,7 +192,7 @@ public final class BuddyModel: ObservableObject {
     public func requestConfirm(id: String, summary: String, countdown: Double) {
         confirm = Confirm(id: id, summary: summary, total: max(1, countdown), start: clock())
         set(state: .waiting, text: "Waiting for you")
-        Announcer.shared.announce("Freefall wants to \(summary.lowercased()) in \(Int(countdown)) seconds", high: true)
+        Announcer.shared.announce("Freefall wants to \(summary.lowercased()) in \(Int(countdown)) seconds. Say yes or no.", high: true)
     }
 
     /// A "no" always counts. A "yes" counts only from the user: never in the
@@ -209,6 +209,16 @@ public final class BuddyModel: ObservableObject {
         confirm = nil
         if !approved { cancelPreview() }  // declined or timed out: the previewed line will not run
         onConfirm?(c.id, approved)
+        set(state: approved ? .working : .idle)
+    }
+
+    /// The brain answered the confirmation itself (a spoken "yes" or "no"):
+    /// close the pill without sending a reply.
+    public func closeConfirm(approved: Bool) {
+        guard let c = confirm else { return }
+        onLog?("confirmation \(c.id) answered by voice: \(approved ? "approved" : "declined")")
+        confirm = nil
+        if !approved { cancelPreview() }
         set(state: approved ? .working : .idle)
     }
 

@@ -3,6 +3,7 @@
 import base64
 import math
 import os
+import re
 import uuid
 from contextlib import suppress
 from io import BytesIO
@@ -118,9 +119,21 @@ def _reported_name(name: str) -> str:
     return _unside(normalize_key(k) or k)
 
 
+# Reasons that always ask, even after an approval earlier in the task.
+_ALWAYS_ASK = re.compile(
+    r"send|submit|post|delet|remov|erase|pay|purchas|buy|checkout|order|transfer|password|passcode|secure|"
+    r"credential|card|bank|secret|token|api key|quit|close|install|terminal",
+    re.I,
+)
+TRUSTED_VERBS = ("type", "paste")
+
+
 class WireGate(SafetyGate):
     def __init__(self, session, decider):
         self.s = session
+        # (app, verb) the user approved in this task: later lines like it in
+        # the same app are not asked again (one gate per task).
+        self.trusted: set[tuple[str, str]] = set()
         cfg = session.cfg
         live = session.mode != "dry-run"
         super().__init__(
@@ -165,7 +178,24 @@ class WireGate(SafetyGate):
     def mouse_held(self, held=()):
         return super().mouse_held(set(held) | self.reported_held())
 
+    def _trust_key(self, cmd, verdict) -> tuple[str, str] | None:
+        app = self.s.state.get("frontmost_app") if isinstance(getattr(self.s, "state", None), dict) else None
+        if cmd.verb not in TRUSTED_VERBS or not isinstance(app, str) or not app:
+            return None
+        if _ALWAYS_ASK.search(verdict.reason or ""):
+            return None
+        return (app, cmd.verb)
+
     async def ask(self, cmd, verdict):
+        trust = self._trust_key(cmd, verdict)
+        if trust is not None and trust in self.trusted:
+            return True  # approved for this app earlier in this task
+        approved = await self._ask(cmd, verdict)
+        if approved and trust is not None:
+            self.trusted.add(trust)
+        return approved
+
+    async def _ask(self, cmd, verdict):
         s = self.s
         key = uuid.uuid4().hex
         await s.label("Waiting for you")
@@ -177,15 +207,19 @@ class WireGate(SafetyGate):
             else (verdict.reason if verdict.reason.startswith("the focused element") else "")
         )
         what = f"{cmd.raw} ({target})" if target else describe_command(cmd)
-        approved = await s.request(
-            key,
-            "confirm.request",
-            60,
-            confirm_id=key,
-            cmd_id=s.cmd_id,
-            summary=what + (" (held: " + ", ".join(sorted(self.held)) + ")" if self.held else ""),
-            countdown_s=60,
-        )
+        s.confirm_key = key  # a spoken "yes" or "no" may answer it (Session.listen)
+        try:
+            approved = await s.request(
+                key,
+                "confirm.request",
+                60,
+                confirm_id=key,
+                cmd_id=s.cmd_id,
+                summary=what + (" (held: " + ", ".join(sorted(self.held)) + ")" if self.held else ""),
+                countdown_s=60,
+            )
+        finally:
+            s.confirm_key = None
         await s.label("Working")
         return approved is True
 

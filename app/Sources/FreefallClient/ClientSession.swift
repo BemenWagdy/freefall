@@ -933,6 +933,11 @@ public final class ClientSession {
                 // Blocked, or allowed and then not sent after all (stale target,
                 // repeat guard): no click comes, so the Drop goes back now.
                 if s.outcome == "block" || s.withdrawn == true { overlay?.model.cancelPreview() }
+                // Answered by voice: the brain decided while the pill was open.
+                if env.type == EventType.safetyFinished, s.outcome == "allow" || s.outcome == "block",
+                   s.reason == "approved by voice" || s.reason == "declined by voice" {
+                    overlay?.model.closeConfirm(approved: s.outcome == "allow")
+                }
                 if s.outcome == "block" { overlay?.model.showError(s.reason ?? "Blocked for safety") }  // showError fits it in 40
             }
         case EventType.confirmRequest:

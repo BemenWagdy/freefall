@@ -21,7 +21,7 @@ from ..audio import local_speech
 from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
-from ..audio.utterance import clean_transcript, heard_speech, is_stop
+from ..audio.utterance import clean_transcript, confirm_answer, heard_speech, is_stop
 from ..brain import BrainConfig
 from ..brain.loop import REFUSED_STUCK
 from ..brain.prompt import BACKGROUND_HINT
@@ -430,6 +430,27 @@ class Session:
         finally:
             self.pending.pop(key, None)
 
+    async def answer_by_voice(self, text: str) -> bool:
+        """While a confirmation waits: a spoken "yes" approves it, a "no"
+        declines it (push to talk is the user's own key). Anything else is
+        not an answer and the question stays open. True when it answered."""
+        key = getattr(self, "confirm_key", None)
+        if key is None or key not in self.pending:
+            return False
+        answer = confirm_answer(text)
+        if answer is None:
+            return False
+        self.resolve(key, answer)
+        # Closes the app's confirmation pill (it got no click).
+        await self.emit(
+            "computer.safety.finished",
+            cmd_id=getattr(self, "cmd_id", None),
+            outcome="allow" if answer else "block",
+            risk=0.0,
+            reason="approved by voice" if answer else "declined by voice",
+        )
+        return True
+
     def resolve(self, key, value):
         future = self.pending.get(key)
         if future and not future.done():
@@ -672,6 +693,8 @@ class Session:
                 # a task runs (a new task would only be refused as busy).
                 failure = "Heard stop. Could not stop the task."
                 await self.stop()
+                return
+            if await self.answer_by_voice(text):
                 return
             if not self.guard_tripped():
                 await self.start(text, user=True)  # spoken by the user

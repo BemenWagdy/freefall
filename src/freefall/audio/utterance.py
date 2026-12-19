@@ -140,3 +140,74 @@ def is_stop(text: str) -> bool:
     # "stop, stop" / "arrête arrête"
     parts = s.split()
     return len(parts) in (2, 3) and len(set(parts)) == 1 and parts[0] in _STOP_WORDS
+
+
+# Spoken answers to a pending confirmation. Only exact short replies count:
+# "yes, send it to Anna" is not a yes (it may be a new request), and anything
+# unclear leaves the question open, so the countdown still means no.
+_YES_WORDS = {
+    _norm(w)
+    for w in (
+        "yes",
+        "yeah",
+        "yep",
+        "yes do it",
+        "do it",
+        "go ahead",
+        "confirm",
+        "confirmed",
+        "approve",
+        "ok do it",
+        "okay do it",
+        "sure",
+        "oui",
+        "si",
+        "sí",
+        "ja",
+        "sim",
+        "نعم",
+        "ايوه",
+        "أيوه",
+        "اه",
+        "是",
+        "好",
+        "はい",
+        "네",
+        "да",
+    )
+}
+_NO_WORDS = {
+    _norm(w)
+    for w in (
+        "no",
+        "nope",
+        "don't",
+        "do not",
+        "dont",
+        "cancel",
+        "deny",
+        "no don't",
+        "not now",
+        "non",
+        "nein",
+        "não",
+        "nao",
+        "لا",
+        "不",
+        "不要",
+        "いいえ",
+        "아니",
+        "нет",
+    )
+}
+
+
+def confirm_answer(text: str) -> bool | None:
+    """True for a spoken yes, False for a no, None for anything else."""
+    s = _norm(clean_transcript(text))
+    s = _TRAIL.sub("", _LEAD.sub("", s)).strip(" .!,")
+    if s in _YES_WORDS:
+        return True
+    if s in _NO_WORDS or is_stop(text):
+        return False
+    return None
