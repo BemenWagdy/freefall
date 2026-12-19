@@ -211,3 +211,38 @@ def confirm_answer(text: str) -> bool | None:
     if s in _NO_WORDS or is_stop(text):
         return False
     return None
+
+
+_CONTINUE_WORDS = {
+    _norm(w)
+    for w in (
+        "continue",
+        "keep going",
+        "go on",
+        "carry on",
+        "resume",
+        "try again",
+        "retry",
+        "again",
+        "finish it",
+        "finish the task",
+        "continue the task",
+        "pick up where you left off",
+        "continuer",
+        "continua",
+        "weiter",
+        "كمل",
+        "استمر",
+        "继续",
+        "続けて",
+        "계속",
+        "продолжай",
+    )
+}
+
+
+def is_continue(text: str) -> bool:
+    """ "continue", "try again", "keep going": pick up the last unfinished task."""
+    s = _norm(clean_transcript(text))
+    s = _TRAIL.sub("", _LEAD.sub("", s)).strip(" .!,")
+    return s in _CONTINUE_WORDS

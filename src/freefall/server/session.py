@@ -21,7 +21,7 @@ from ..audio import local_speech
 from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
-from ..audio.utterance import clean_transcript, confirm_answer, heard_speech, is_stop
+from ..audio.utterance import clean_transcript, confirm_answer, heard_speech, is_continue, is_stop
 from ..brain import BrainConfig
 from ..brain.loop import REFUSED_STUCK
 from ..brain.prompt import BACKGROUND_HINT
@@ -1158,6 +1158,12 @@ class Session:
         self.idle()
         if not text.strip():
             raise ValueError("empty task")
+        resume = None
+        if user and key is None and provider is None and is_continue(text):
+            resume = getattr(self, "resumable", None)
+            if resume is not None:
+                text = resume["title"]  # the same request again, with what happened so far
+        self.resumable = None
         self.validate_mode(mode or self.mode)
         routine = None
         if user and key is None and provider is None:
@@ -1192,8 +1198,15 @@ class Session:
             self.mode = previous
             raise
         t = self.tasks.activate(key) if key else self.tasks.add(text, activate=True)
+        if resume is not None:
+            done = "; ".join(resume["done"]) or "nothing yet"
+            b.hints.append(
+                f"This continues an earlier attempt at this task that stopped: {resume['why']}. "
+                f"Lines that already ran then: {done}. Look at the screen, do not redo finished steps, "
+                "and avoid what made it stop."
+            )
         preview = getattr(self.cfg, "plan_preview", "long")
-        if user and routine is None and key is None and preview in ("long", "always"):
+        if user and routine is None and key is None and resume is None and preview in ("long", "always"):
             b.approve_plan = self.approve_plan  # only tasks the user typed or said
             b.cfg.plan_preview_words = 0 if preview == "always" else 8
         if self.telemetry:
@@ -1337,6 +1350,9 @@ class Session:
                     message = with_hint(message, slow_local_hint(self.cfg, self.platform))
                 self.tasks.note(failure_note(result, message), t.id)
                 self.stopped.add(t.id)
+                if t.id in self.user_tasks and not b.cfg.dry_run:
+                    # "continue" / "try again" picks it up (Session.start).
+                    self.resumable = {"title": t.title, "why": message[:300], "done": list(b.confirmed[-12:])}
                 log(f"task {t.id} {result.status}: {message}")
                 await self.emit("error", code=result.status, message=message)
         except TimeoutError:
