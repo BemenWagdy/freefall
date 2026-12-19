@@ -27,7 +27,7 @@ async def notify(message: str) -> None:
     log(f"schedule: {message}")
     if sys.platform != "darwin":
         return
-    script = f"display notification {json.dumps(message)} with title \"Freefall schedule\""
+    script = f'display notification {json.dumps(message)} with title "Freefall schedule"'
     try:
         proc = await asyncio.create_subprocess_exec(
             "/usr/bin/osascript", "-e", script, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
@@ -84,9 +84,7 @@ async def tick(hub, store: ScheduleStore, since: datetime, now: datetime, locked
     for d in due(schedules, since, now):
         result = await run_one(hub, d, locked=locked)
         try:
-            store.change(
-                d.schedule.id, last_slot=d.slot.isoformat(timespec="seconds"), last_result=result
-            )
+            store.change(d.schedule.id, last_slot=d.slot.isoformat(timespec="seconds"), last_result=result)
         except ScheduleError:
             pass  # removed meanwhile
         await say(f"{d.schedule.text!r}: {result}")

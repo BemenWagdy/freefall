@@ -138,7 +138,14 @@ def test_tick_records_the_result_and_never_runs_a_slot_twice(store):
 
         store.add("export numbers", "09:00", "mon", MON_0900 - timedelta(days=1))
         await tick(FakeHub(session), store, MON_0900 - timedelta(seconds=20), MON_0900, lambda: False, say)
-        await tick(FakeHub(session), store, MON_0900 - timedelta(seconds=20), MON_0900 + timedelta(seconds=20), lambda: False, say)
+        await tick(
+            FakeHub(session),
+            store,
+            MON_0900 - timedelta(seconds=20),
+            MON_0900 + timedelta(seconds=20),
+            lambda: False,
+            say,
+        )
         assert len(session.started) == 1 and len(said) == 1
         assert "dry run" in store.all()[0].last_result
 
@@ -153,7 +160,9 @@ def test_missed_slots_are_reported_not_run(store):
             said.append(msg)
 
         store.add("export numbers", "09:00", "mon", MON_0900 - timedelta(days=1))
-        await tick(FakeHub(session), store, MON_0900 - timedelta(hours=1), MON_0900 + timedelta(hours=3), lambda: False, say)
+        await tick(
+            FakeHub(session), store, MON_0900 - timedelta(hours=1), MON_0900 + timedelta(hours=3), lambda: False, say
+        )
         assert session.started == [] and "missed" in said[0]
 
     asyncio.run(go())

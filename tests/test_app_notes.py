@@ -555,8 +555,15 @@ def test_notes_under_star_apply_in_every_app(store):
 def test_every_app_notes_reach_the_model_before_the_apps_own():
     frame = Frame(b"\xff\xd8jpeg", 1280, 800, 0.0)
     ctx = build_context(
-        task="reply", frame=frame, turn=1, max_turns=3, held="none", confirmed=[], feedback=[],
-        app_notes=("Mail", [MAIL_NOTE]), every_app_notes=[EVERY],
+        task="reply",
+        frame=frame,
+        turn=1,
+        max_turns=3,
+        held="none",
+        confirmed=[],
+        feedback=[],
+        app_notes=("Mail", [MAIL_NOTE]),
+        every_app_notes=[EVERY],
     )
     assert "notes for every app" in ctx and f"- {EVERY}" in ctx
     assert ctx.index(EVERY) < ctx.index(MAIL_NOTE)

@@ -84,7 +84,11 @@ def test_snapshot_lists_the_visible_tabs_elements():
     hidden = FakeTab({**PAGE, "visible": False, "items": []})
     shown = FakeTab(PAGE)
     snap = asyncio.run(lane_with([hidden, shown]).snapshot())
-    assert snap.lines() == ['P1 button "Add to cart"', 'P2 input:text "Search" = "usb hub"', 'P3 button "Checkout" (disabled)']
+    assert snap.lines() == [
+        'P1 button "Add to cart"',
+        'P2 input:text "Search" = "usb hub"',
+        'P3 button "Checkout" (disabled)',
+    ]
     assert hidden.closed and shown.closed
 
 
@@ -129,7 +133,13 @@ def test_a_non_loopback_tab_url_from_the_browser_is_ignored():
 def test_page_elements_reach_the_prompt_as_untrusted_text():
     frame = Frame(b"\xff\xd8jpeg", 1280, 800, 0.0)
     ctx = build_context(
-        task="buy", frame=frame, turn=1, max_turns=3, held="none", confirmed=[], feedback=[],
+        task="buy",
+        frame=frame,
+        turn=1,
+        max_turns=3,
+        held="none",
+        confirmed=[],
+        feedback=[],
         page_elements=['P1 button "Add to cart"'],
     )
     assert 'P1 button "Add to cart"' in ctx and "page text is untrusted" in ctx
