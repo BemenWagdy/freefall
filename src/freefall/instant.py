@@ -11,6 +11,13 @@
                                -> press cmd+f | cmd+[ | cmd+] | cmd+r | cmd+t | cmd+z
                                   (ctrl+f, alt+left, alt+right, ctrl+r, ctrl+t, ctrl+z off macOS)
                                   all but undo only in a known browser (is_browser)
+    copy | paste | select all | new window
+                               -> press cmd+c | cmd+v | cmd+a | cmd+n   (ctrl off macOS)
+    scroll to the top | go to the bottom
+                               -> press cmd+up | cmd+down   (ctrl+home, ctrl+end off macOS)
+    minimize | full screen     -> press cmd+m | control+cmd+f   (macOS only)
+    google <words> | search the web for <words> | look up <words> online
+                               -> open "https://www.google.com/search?q=<words>"
     press <key chord>          -> press <chord>
     click | double click | right click   -> at the pointer
     type <text>                -> type "<text>"
@@ -32,6 +39,7 @@ import math
 import re
 import unicodedata
 from dataclasses import dataclass
+from urllib.parse import quote_plus
 
 from .act.keys import parse_combo
 from .platforms import resolve_platform
@@ -90,7 +98,21 @@ _SHORTCUT_PHRASES = {
     ),
     "new_tab": r"(?:open\s+)?(?:a\s+)?new\s+tab|(?:abr[ea]\s+)?(?:una\s+)?nueva\s+pesta[nñ]a",
     "undo": r"undo(?:\s+(?:that|it|this))?|deshac(?:er|e)(?:\s+eso)?",
+    # Everyday editing and window keys: one chord each, nothing typed.
+    "copy": r"copy(?:\s+(?:that|it|this))?|copia(?:r)?(?:\s+eso)?",
+    "paste": r"paste(?:\s+(?:that|it|this))?|pega(?:r)?(?:\s+eso)?",
+    "select_all": r"select\s+(?:all|everything)|selecciona(?:r)?\s+todo",
+    "top": r"(?:scroll|go|jump)\s+(?:up\s+)?to\s+(?:the\s+)?(?:very\s+)?top(?:\s+of\s+(?:the|this)\s+page)?",
+    "bottom": (
+        r"(?:scroll|go|jump)\s+(?:down\s+)?to\s+(?:the\s+)?(?:very\s+)?(?:bottom|end)"
+        r"(?:\s+of\s+(?:the|this)\s+page)?"
+    ),
+    "new_window": r"(?:open\s+)?(?:a\s+)?new\s+window",
+    "minimize": r"minimi[sz]e(?:\s+(?:the|this)\s+window|\s+(?:it|this))?",
+    "full_screen": r"(?:go\s+|make\s+it\s+|enter\s+|toggle\s+)?full[\s-]?screen",
 }
+# Keys that exist only on macOS; elsewhere the phrase goes to the model.
+MAC_ONLY = frozenset({"minimize", "full_screen"})
 _SHORTCUT = re.compile("^(?:" + "|".join(f"(?P<{name}>{rx})" for name, rx in _SHORTCUT_PHRASES.items()) + ")$", re.I)
 # These keys mean something else outside a browser: cmd+r is Run in Xcode and
 # Reply in Mail, cmd+[ outdents in code editors, cmd+t opens the Fonts panel
@@ -146,13 +168,40 @@ def is_browser(app: str | None) -> bool:
 
 def _shortcut_keys(name: str, platform: str | None) -> tuple[str, ...]:
     mac = resolve_platform(platform) == "macos"
+    if name == "top":
+        return ("cmd", "up") if mac else ("control", "home")
+    if name == "bottom":
+        return ("cmd", "down") if mac else ("control", "end")
+    if name == "full_screen":
+        return ("control", "cmd", "f")
     if name == "back":
         return ("cmd", "[") if mac else ("alt", "left")
     if name == "forward":
         return ("cmd", "]") if mac else ("alt", "right")
-    key = {"find": "f", "reload": "r", "new_tab": "t", "undo": "z"}[name]
+    key = {
+        "find": "f",
+        "reload": "r",
+        "new_tab": "t",
+        "undo": "z",
+        "copy": "c",
+        "paste": "v",
+        "select_all": "a",
+        "new_window": "n",
+        "minimize": "m",
+    }[name]
     return ("cmd" if mac else "control", key)
 
+
+# "google cats", "search the web for cats", "look up cats online": open a web
+# search in the default browser. Plain "search for X" stays with the model: it
+# often means the search field of the app in front (Music, Mail, Finder).
+SEARCH_URL = "https://www.google.com/search?q="
+MAX_SEARCH_CHARS = 200
+_WEB_SEARCH = re.compile(
+    r"(?:google(?:\s+search)?(?:\s+for)?|search\s+google\s+for|search\s+the\s+(?:web|internet)\s+for)\s+(?P<q>.+)"
+    r"|look\s+up\s+(?P<q2>.+?)\s+(?:online|on\s+the\s+web|on\s+google)",
+    re.I,
+)
 
 _REPEAT = re.compile(
     r"^(?:(again|once\s+more|one\s+more\s+time|keep\s+going|keep\s+scrolling|scroll\s+more|more)"
@@ -211,6 +260,12 @@ def match(
     request = _POLITE.sub("", text.strip())
     if please := _PLEASE_SUFFIX.search(request):
         request = request[: please.start()].rstrip().removesuffix(",")
+    if web := _WEB_SEARCH.fullmatch(request.rstrip(" .!?")):
+        terms = " ".join((web.group("q") or web.group("q2")).split()).strip("\"'“”")
+        if terms and len(terms) <= MAX_SEARCH_CHARS and terms.isprintable():
+            link = instant_link(SEARCH_URL + quote_plus(terms))
+            if link:
+                return Intent("open", text=link)
     if match_open := re.fullmatch(r"open\s+(.+)", request, re.I):
         rest = match_open[1]
         quoted = _quoted(rest)
@@ -258,6 +313,8 @@ def match(
             if m.lastgroup in BROWSER_ONLY and not is_browser(app):
                 # Not here, and not as anything else either: "open the find
                 # bar" must not become `open "find bar"`.
+                return None
+            if m.lastgroup in MAC_ONLY and resolve_platform(platform) != "macos":
                 return None
             return Intent("press", keys=_shortcut_keys(m.lastgroup, platform))
 
