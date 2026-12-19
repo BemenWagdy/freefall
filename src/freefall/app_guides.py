@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-MAX_GUIDE_CHARS = 2400
+MAX_GUIDE_CHARS = 6000  # about 1,500 tokens, sent only while the app is in use
 
 
 @dataclass(frozen=True)
@@ -25,28 +25,60 @@ ZOHO_MAIL = Guide(
     names=("zoho mail",),
     task_words=("zoho",),
     lines=(
-        "The app 'Zoho Mail - Desktop' (open \"Zoho Mail - Desktop\") shows the same interface as mail.zoho.com.",
-        "Layout: a dark left rail switches apps (Mail, Calendar, ToDo, Notes, Contacts, Bookmarks); next to it the "
-        "blue 'New Mail' button and the folder list (Inbox, Drafts, Templates, Snoozed, Sent, Spam, Trash, Archive, "
-        "then the user's folders and Tags); then the message list; the open message reads on the right or below.",
-        "Search: the search box at the top of the mail view; type and press Return. 'from:name', 'subject:word' "
-        "and the filter options in the box narrow it. The '/' key also jumps to search.",
-        "Write: click 'New Mail' (or press c). The compose window opens as a tab or pane: click To, type a name or "
-        "address and pick the suggestion with Return; then Subject; then click into the body and type. Cc/Bcc are "
-        "links at the right of the To row. Attach: the paperclip in the compose toolbar.",
-        "Send: the blue 'Send' button at the bottom-left of the compose window. Sending needs the user's "
-        "confirmation; when the user only asked to draft, leave it unsent (Zoho saves drafts by itself).",
-        "Reply: open the message, then use the Reply, Reply all or Forward buttons in the bar above the message "
-        "(r also replies). The reply opens below or in a compose tab with the recipients filled in.",
-        "Organise: with a message open or selected, the toolbar above it has Archive, Move to (folder), Tag, "
-        "Flag, Mark as read/unread, Delete, and More (…) for print, spam and rules. Hover a row in the list for "
-        "quick actions. Select several with the checkboxes at the left of each row.",
-        "Other shortcuts vary by account (Settings > Mail > Keyboard Shortcuts can change them or turn them off): "
-        "use the buttons for anything but c, r and /.",
-        "Zoho opens tabs inside the window for each compose or opened message: check which tab is active before "
-        "typing, and close finished compose tabs with their x.",
-        "Read what is on screen from the elements list or the screenshot; do not guess message content. "
-        "Slow loads: wait for the list or message to appear instead of clicking again.",
+        # Layout
+        "App: 'Zoho Mail - Desktop' (open \"Zoho Mail - Desktop\"), the same interface as mail.zoho.com.",
+        "Layout: dark left rail (Mail, Calendar, ToDo, Notes, Contacts, Bookmarks); the blue 'New Mail' button "
+        "and the folders (Inbox, Drafts, Templates, Snoozed, Sent, Outbox, Spam, Trash, Archive, the user's "
+        "folders, Tags); the message list; the open message on the right or below. Opened messages and compose "
+        "windows appear as tabs along the top: check which tab is active before typing.",
+        "Search: the box at the top; type, press Return; 'from:', 'subject:' and the box's filters narrow it.",
+        # Compose
+        "New email: click 'New Mail' (or press c). Fields top to bottom: From (drop-down of the user's "
+        "addresses), To, then Cc and Bcc (links at the right of the To row), Subject, then the body. In To, type "
+        "a name or address and press Return on the suggestion; repeat for more. Click into the body before typing.",
+        "Send: the blue 'Send' button at the TOP LEFT of the composer. Never send unless the user asked to; "
+        "sending always needs the user's confirmation.",
+        # Drafts
+        "Draft only: write the email and do not click Send. Zoho keeps it in Drafts as you type; to finish, close "
+        "the compose tab with its x and choose Save if Zoho asks. To continue a draft: Drafts folder, open it, "
+        "edit, then Send or close again.",
+        # Reply
+        "Reply: open the message; the Reply, Reply all and Forward icons are in the bar above it (next to its "
+        "drop-down menu); r also replies. The composer opens inline below the message, or in a new tab, as the "
+        "user set it; recipients and subject are filled in. In the composer the mode can still be switched "
+        "between Reply, Reply all and Forward. Type the reply ABOVE the quoted original.",
+        "Reply with the original attachments: in the composer, More Options (the icon at the top) > Include "
+        "attachments. Forward several emails: select them in the list, More Options > Forward Multiple Emails.",
+        # Schedule
+        "Schedule: when the email is ready, click 'Send Later' at the top of the composer, open the Schedule tab, "
+        "pick a preset or a custom date and time, then 'Schedule and Send'. It waits in Outbox. Recurring: Send "
+        "Later > Recurring tab, choose Daily/Weekly/Monthly/Yearly, every N, end (count, date or never), time "
+        "zone, then Save. Both still need the user's confirmation, as a send does.",
+        "Scheduled emails: Outbox folder. Opening one to edit removes its schedule and moves it to Drafts "
+        "(schedule it again after); 'Send right now' sends it at once.",
+        # Rich text
+        "Rich text is the default editor. The formatting toolbar sits above the body: bold, italic, underline, "
+        "strikethrough, font, size, text colour, highlight, alignment, bulleted and numbered lists, indent, line "
+        "spacing, quote, remove formatting, format painter, and insert buttons for link, image, table, horizontal "
+        "line, signature and HTML. To format: type the text, select it (drag, or shift+arrows), then click the "
+        "toolbar button; cmd+b, cmd+i and cmd+u usually work too. For a list, click the list button and type "
+        "one item per line (Return between items). Link: select the words, click the link icon, paste the URL, OK.",
+        # HTML
+        "HTML: in the composer's insert options choose HTML, paste or type the HTML code in the box that opens, "
+        "then insert it; it shows rendered in the body. Never type HTML tags straight into the body: they would "
+        "be sent as visible text.",
+        "Plain text: the drop-down at the top right of the composer > Plain text, then confirm. It removes all "
+        "formatting, images and tables, and switching back to Rich text does not restore them, so ask first.",
+        # More
+        "More Options (icon at the top of the composer): Priority (High/Medium/Low), Signature (Insert), "
+        "Template (Insert), read receipt, encoding, tags. Templates can also be made from the Templates folder.",
+        "Undo Send, when the user turned it on in Settings > Mail > Compose: right after Send a banner shows Undo "
+        "for a few seconds; clicking Undo keeps the email unsent.",
+        "Organise: with a message open or selected, the toolbar has Archive, Move to, Tag, Flag, Mark read or "
+        "unread, Delete, and More actions. Select several with the checkboxes at the left of each row.",
+        "Keys: c (new email), r (reply) and / (search) always work; others differ per account, so use the buttons.",
+        "Read what is on screen (elements list or screenshot); never guess an email's content. On slow loads, "
+        "wait for the list or message to appear instead of clicking again.",
     ),
 )
 
