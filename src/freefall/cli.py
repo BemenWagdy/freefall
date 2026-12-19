@@ -1586,7 +1586,11 @@ def build_parser() -> argparse.ArgumentParser:
     notes.add_argument("--json", action="store_true", help="one JSON object (Freefall.app reads it)")
     nsub = notes.add_subparsers(dest="notes_cmd")
     nsub.add_parser("list", help="show every app's notes (the default)")
-    na = nsub.add_parser("add", help='add a note for an app: freefall notes add Mail "Sign emails with Best, Sam"')
+    na = nsub.add_parser(
+        "add",
+        help='add a note for an app: freefall notes add Mail "Sign emails with Best, Sam"; '
+        "use '*' as the app for a note that applies in every app",
+    )
     na.add_argument("app")
     na.add_argument("text")
     nr = nsub.add_parser("remove", help="forget every note for an app")
@@ -1653,7 +1657,7 @@ def cmd_notes(args) -> int:
                 if not notes:
                     print('no app notes yet: freefall notes add <App> "<note>"')
                 for app, lines in notes.items():
-                    print(f"{app}:")
+                    print("every app (*):" if app.strip() == "*" else f"{app}:")
                     for line in lines:
                         print(f"  - {line}")
                 print(

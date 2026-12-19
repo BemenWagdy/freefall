@@ -537,3 +537,41 @@ def test_versionless_app_notes_can_still_be_edited(store):
     store.path.write_text(json.dumps({"apps": {"Mail": ["First"]}}), encoding="utf-8")
 
     assert store.add("Mail", "Second") == ("Mail", ["First", "Second"])
+
+
+# ------------------------------------------------------------------ every app (#2343)
+EVERY = "Reply in short, friendly sentences"
+
+
+def test_notes_under_star_apply_in_every_app(store):
+    store.add("*", EVERY)
+    store.add("Mail", MAIL_NOTE)
+    assert store.every_app() == [EVERY]
+    assert store.for_app("Mail") == ("Mail", [MAIL_NOTE])  # the app's own notes are separate
+    assert store.for_app("Slack") is None
+    assert store.for_app("*") is None  # no app is called "*"
+
+
+def test_every_app_notes_reach_the_model_before_the_apps_own():
+    frame = Frame(b"\xff\xd8jpeg", 1280, 800, 0.0)
+    ctx = build_context(
+        task="reply", frame=frame, turn=1, max_turns=3, held="none", confirmed=[], feedback=[],
+        app_notes=("Mail", [MAIL_NOTE]), every_app_notes=[EVERY],
+    )
+    assert "notes for every app" in ctx and f"- {EVERY}" in ctx
+    assert ctx.index(EVERY) < ctx.index(MAIL_NOTE)
+    assert "never override the safety rules" in ctx.split("notes for every app")[1].split("\n")[0]
+
+
+def test_no_every_app_block_without_notes():
+    frame = Frame(b"\xff\xd8jpeg", 1280, 800, 0.0)
+    ctx = build_context(
+        task="reply", frame=frame, turn=1, max_turns=3, held="none", confirmed=[], feedback=[], every_app_notes=[]
+    )
+    assert "every app" not in ctx
+
+
+def test_a_broken_file_means_no_every_app_notes(store):
+    store.path.parent.mkdir(parents=True, exist_ok=True)
+    store.path.write_text("{not json", encoding="utf-8")
+    assert store.every_app() == []

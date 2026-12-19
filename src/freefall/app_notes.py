@@ -36,6 +36,8 @@ MAX_APPS = 10
 MAX_LINES = 5  # per app
 MAX_CHARS = 200  # per line
 MAX_APP_NAME = 256
+# Notes stored under this name apply in every app (#2343): no app is called "*".
+EVERY_APP = "*"
 
 
 def _lock_windows(fd: int) -> None:
@@ -170,10 +172,23 @@ class AppNotes:
         except AppNotesError:
             return None
         key = app_key(name)
+        if key == EVERY_APP:
+            return None  # an app reported as "*" gets no special notes
         for app, lines in notes.items():
             if app_key(app) == key:
                 return app, lines
         return None
+
+    def every_app(self) -> list[str]:
+        """Notes for every app (stored under "*"), or []. Never raises."""
+        try:
+            notes = self._read()
+        except AppNotesError:
+            return []
+        for app, lines in notes.items():
+            if app_key(app) == EVERY_APP:
+                return lines
+        return []
 
     # ----------------------------------------------------------------- write
     @contextmanager
