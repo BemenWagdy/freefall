@@ -36,10 +36,20 @@ public struct CompanionSettings: Codable, Equatable, Sendable {
     public static func load(from d: UserDefaults, symbolicHotKeys: [String: Any]?,
                             keyboardSources: Int) -> (settings: CompanionSettings, moved: Bool) {
         var s = load(from: d)
+        let stored = d.data(forKey: defaultsKey) != nil
+        // A user who never picked a shortcut gets this Mac's default on every
+        // launch, not only the first: after the flag below was set, an unsaved
+        // talk shortcut used to go back to ⌃Space on relaunch (#1774).
+        if !stored {
+            s.talk = SystemShortcuts.defaultTalk(symbolicHotKeys: symbolicHotKeys, keyboardSources: keyboardSources)
+            if s.stop == s.talk { s.stop = nil }
+        }
         guard !d.bool(forKey: talkMovedKey), s.talk == Shortcut.defaultTalk,
               SystemShortcuts.holds(s.talk, symbolicHotKeys: symbolicHotKeys, keyboardSources: keyboardSources)
-        else { return (s, false) }
-        let stored = d.data(forKey: defaultsKey) != nil
+        else {
+            if !stored && s.talk != Shortcut.defaultTalk { d.set(true, forKey: talkMovedKey) }
+            return (s, false)
+        }
         s.talk = SystemShortcuts.fallbackTalk
         if s.stop == s.talk { s.stop = nil }
         if stored { s.save(to: d) }

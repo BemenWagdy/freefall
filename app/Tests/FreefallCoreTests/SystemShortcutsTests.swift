@@ -109,6 +109,19 @@ final class MemoryDefaults: UserDefaults {
         }
     }
 
+    /// #1774: the second launch used to hand back ⌃Space once the flag was set.
+    @Test func neverSavedKeepsTheNewDefaultOnRelaunch() {
+        withSuite { d in
+            _ = CompanionSettings.load(from: d, symbolicHotKeys: nil, keyboardSources: 2)
+            let second = CompanionSettings.load(from: d, symbolicHotKeys: nil, keyboardSources: 2)
+            #expect(second.settings.talk == SystemShortcuts.fallbackTalk)
+            #expect(!second.moved)
+            // On a Mac where macOS does not hold ⌃Space, the default stays ⌃Space.
+            let single = CompanionSettings.load(from: MemoryDefaults(), symbolicHotKeys: nil, keyboardSources: 1)
+            #expect(single.settings.talk == Shortcut.defaultTalk)
+        }
+    }
+
     @Test func aSavedOtherShortcutIsLeftAlone() {
         withSuite { d in
             var mine = CompanionSettings()
