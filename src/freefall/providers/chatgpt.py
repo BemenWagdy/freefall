@@ -965,8 +965,39 @@ class ChatGPTProvider:
             await client.reply(msg, error={"code": -32601, "message": "not supported by Freefall"})
 
 
+def computer_use_model(codex_home: Path | None = None) -> str | None:
+    """The model Codex lists for computer use on this account ("Efficient
+    model that excels at visual understanding and computer use"), from
+    Codex's own model cache; None when there is none or it cannot be read.
+
+    "default" otherwise means the model in ~/.codex/config.toml, which people
+    set for coding (often a large or legacy one): measured on the ChatGPT
+    plan, the computer-use model answered a screenshot turn faster and reads
+    screens better."""
+    home = codex_home or Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    try:
+        data = json.loads((home / "models_cache.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    models = data.get("models", data) if isinstance(data, dict) else data
+    if not isinstance(models, list):
+        return None
+    picks = [
+        m
+        for m in models
+        if isinstance(m, dict)
+        and m.get("visibility") == "list"
+        and isinstance(m.get("slug"), str)
+        and "computer use" in str(m.get("description", "")).lower()
+    ]
+    picks.sort(key=lambda m: m.get("priority") if isinstance(m.get("priority"), int) else 999)
+    return picks[0]["slug"] if picks else None
+
+
 def create(model: str, config: Any) -> ChatGPTProvider:
     data_dir = Path(getattr(config, "data_dir", "") or Path.home() / ".freefall").expanduser()
+    if model == "default" and getattr(config, "codex_model_auto", True):
+        model = computer_use_model() or model
     return ChatGPTProvider(
         model,
         codex_bin=find_codex(config),

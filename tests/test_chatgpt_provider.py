@@ -896,3 +896,25 @@ def test_open_a_new_safari_tab_reaches_a_dry_run_action_on_fixture_app(codex):
         f"\nDONE CHECK: {len(cmds)} dry-run command(s) {[c['line'] for c in cmds]}, "
         f"{len(safety)} safety check(s) allow, final state {final['state']}"
     )
+
+
+def test_default_picks_the_computer_use_model_codex_lists(tmp_path):
+    import json as _json
+
+    from freefall.providers.chatgpt import computer_use_model
+
+    assert computer_use_model(tmp_path) is None  # no cache: keep Codex's own default
+    models = [
+        {"slug": "big-coder", "description": "Most capable.", "visibility": "list", "priority": 1},
+        {"slug": "hidden-cu", "description": "Great at computer use.", "visibility": "hide", "priority": 2},
+        {
+            "slug": "cu-model",
+            "description": "Excels at visual understanding and computer use.",
+            "visibility": "list",
+            "priority": 5,
+        },
+    ]
+    (tmp_path / "models_cache.json").write_text(_json.dumps({"models": models}))
+    assert computer_use_model(tmp_path) == "cu-model"
+    (tmp_path / "models_cache.json").write_text("{broken")
+    assert computer_use_model(tmp_path) is None

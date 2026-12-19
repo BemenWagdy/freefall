@@ -279,6 +279,9 @@ class Config:
     # install folders, then absolute PATH folders; else an absolute path. Never
     # installed or downloaded by Freefall, and never set by ./freefall.toml.
     codex_bin: str = ""
+    # ChatGPT plan with model "default": use the model Codex lists for computer
+    # use when the account has one (providers/chatgpt.py computer_use_model).
+    codex_model_auto: bool = True
     codex_effort: str = "low"  # reasoning effort per planner turn; "" = the model's default
 
     # Ollama: thinking is off by default so thinking models
