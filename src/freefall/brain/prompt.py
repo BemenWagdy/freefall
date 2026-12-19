@@ -134,6 +134,10 @@ OPEN_COMMAND_LINE = (
     'open "https://example.com" or open "mailto:user@example.com" (draft only, never sends; encode spaces as %20)\n'
     'open "Name"               (open an app or folder, or switch to an app: open "Safari")\n'
     "copy X Y W H              (copy that part of the screenshot to the clipboard as a picture; paste it with press cmd+v)\n"
+    'deck "Title: subtitle | Slide heading: point; point | Slide heading: point"\n'
+    "                          (make a whole presentation in one line and open it; far faster and more reliable than\n"
+    "                          building slides by clicking. Use it for any new deck, then polish on screen if asked)\n"
+    'doc "Title: subtitle | Section heading: paragraph; paragraph"   (make a new Word document the same way)\n'
 )
 
 # Background mode acts inside one app at a time without the user's focus or

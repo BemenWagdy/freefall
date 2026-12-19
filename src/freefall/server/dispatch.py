@@ -489,6 +489,9 @@ class SessionBrain(Brain):
         else the app the client reports in front."""
         return self.executor.s.target_app or self.frontmost_app()
 
+    def locked_app(self):
+        return self.executor.s.target_app or None
+
     def clicks_keep_app(self):
         """Keys go to the target's process whatever a click hits: Background
         mode with a target app, or Private capture (Drive posts keys to the

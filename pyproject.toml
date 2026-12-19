@@ -75,6 +75,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# `deck` and `doc` lines (act/office.py) build PowerPoint and Word files
+# directly. Without them those lines say so and the model clicks instead.
+office = ["python-pptx==1.0.2", "python-docx==1.1.2"]
 # Live microphone input. Not needed for --voice-file.
 voice = ["sounddevice==0.5.6"]
 # On-device speech-to-text (audio/local_speech.py), about 121 MB. Not in the

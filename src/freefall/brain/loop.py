@@ -26,6 +26,7 @@ from ..clock import ActionTiming, SessionClock
 from .. import draw
 from ..commands import (
     GUIDE_VERBS,
+    MAKE_VERBS,
     MAX_LABEL_CHARS,
     MAX_STROKE_POINTS,
     MAX_STROKES_PER_TURN,
@@ -1460,6 +1461,8 @@ class Brain:
         seq0 = getattr(self.ring, "seq", None)
         if refocus_error:
             res = ExecResult(cmd, error=refocus_error)
+        elif cmd.verb in MAKE_VERBS:
+            res = await self._make_file(cmd)
         elif self._background_reopen(cmd):
             # Nothing is posted: the app is open already and stays behind.
             res = ExecResult(cmd, posted_t=self.clock.now())
@@ -2201,6 +2204,46 @@ class Brain:
         if len(rect) != 4:
             return False
         return rect[2] * rect[3] < self.cfg.replan_min_area * f.width * f.height
+
+    def locked_app(self) -> str | None:
+        """The one app this session is limited to, or None."""
+        return None
+
+    async def _make_file(self, cmd: Command) -> ExecResult:
+        """`deck` / `doc`: build a new file from the outline and open it."""
+        from ..act import office
+
+        kind = cmd.verb
+        try:
+            outline = office.parse_outline(cmd.args["text"])
+        except office.OfficeError as exc:
+            return ExecResult(cmd, error=f"{kind}: {exc}")
+        if not office.available().get(kind):
+            return ExecResult(cmd, error=f"{kind} is not available in this install; build it on screen instead")
+        app = office.pick_app(kind)
+        locked = self.locked_app()
+        if locked and not (app and same_app(locked, app)):
+            return ExecResult(cmd, error="off_target_app")
+        what = "slides" if kind == "deck" else "sections"
+        if self.cfg.dry_run:
+            self.feedback.append(
+                f"Dry run: would make {outline.title!r} with {len(outline.sections) + (kind == 'deck')} {what}."
+            )
+            return ExecResult(cmd, posted_t=self.clock.now())
+        path = office.new_path(outline.title, ".pptx" if kind == "deck" else ".docx")
+        build = office.build_deck if kind == "deck" else office.build_doc
+        try:
+            n = await asyncio.to_thread(build, outline, path)
+        except Exception as exc:
+            return ExecResult(cmd, error=f"{kind}: could not write the file: {str(exc)[:160]}")
+        error = await office.open_file(path, app, background=self.cfg.background)
+        self._log("file_made", kind=kind, count=n, app=app or "default")
+        where = f"opened it in {app}" if app else "opened it"
+        self.feedback.append(
+            f"Made {path.name} ({n} {what}) in Documents/Freefall and {where}"
+            + (f"; it did not open: {error}" if error else ". It is on screen now; edit it there if needed.")
+        )
+        return ExecResult(cmd, posted_t=self.clock.now(), error=error, opened_app=None if error else app)
 
     async def _outline(self, task: str, frame) -> list[str]:
         """At most PLAN_STEPS short steps for the user to check before the
