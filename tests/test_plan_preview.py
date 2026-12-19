@@ -92,3 +92,12 @@ def test_the_outline_reaches_the_prompt():
         plan_outline=["Open PowerPoint", "Add the title slide"],
     )
     assert "Plan the user approved" in ctx and "2. Add the title slide" in ctx
+
+
+def test_a_plan_not_approved_in_time_says_how_to_run_it():
+    from types import SimpleNamespace
+
+    from freefall.server.session import PLAN_NOT_APPROVED, failure_message
+
+    msg = failure_message(SimpleNamespace(status="stopped", summary=PLAN_NOT_APPROVED, error=None))
+    assert "not approved in time" in msg and "continue" in msg

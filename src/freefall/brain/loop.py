@@ -2538,7 +2538,7 @@ class Brain:
                 outline = await self._outline(task, self.ring.newest() or first)
                 if outline:
                     if not await self.approve_plan(outline):
-                        return RunResult("stopped", summary="plan not approved")
+                        return RunResult("stopped", summary="plan not approved")  # session.PLAN_NOT_APPROVED
                     self.plan_outline = outline
                     self._log("plan_approved", steps=len(outline))
         result = RunResult("max_turns")

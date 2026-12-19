@@ -1015,8 +1015,13 @@ public final class ClientSession {
 
     /// The pill waits the shorter of the brain's countdown and Settings.
     /// A missing or nonsense value falls back to the 10 s cap.
-    static func confirmWait(requested: Double, limit: Double) -> Double {
-        let cap = limit.isFinite && limit > 0 ? limit : 10
+    /// A plan to approve (summary "run this plan: ...") waits at least
+    /// `planWait`: the user reads several steps, and a short countdown
+    /// would drop the task while they look away.
+    static let planWait: Double = 60
+    static func confirmWait(requested: Double, limit: Double, summary: String = "") -> Double {
+        var cap = limit.isFinite && limit > 0 ? limit : 10
+        if summary.hasPrefix("run this plan:") { cap = max(cap, planWait) }
         let asked = requested.isFinite && requested > 0 ? requested : cap
         return min(asked, cap)
     }
@@ -1024,7 +1029,8 @@ public final class ClientSession {
     func confirm(_ r: ConfirmRequest) {
         if let o = overlay {
             o.model.requestConfirm(id: r.confirm_id, summary: r.summary,
-                                   countdown: Self.confirmWait(requested: r.countdown_s, limit: confirmCountdown))
+                                   countdown: Self.confirmWait(requested: r.countdown_s, limit: confirmCountdown,
+                                                              summary: r.summary))
         } else {
             let ok = config.autoConfirm ?? false
             events.log("confirmation \(ok ? "approved" : "denied") by --confirm policy")

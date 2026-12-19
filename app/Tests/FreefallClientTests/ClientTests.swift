@@ -920,6 +920,11 @@ import Testing
         #expect(m.confirm == nil)
     }
 
+    @Test func aPlanToApproveWaitsAFullMinute() {
+        #expect(ClientSession.confirmWait(requested: 60, limit: 10, summary: "run this plan: 1. Open PowerPoint") == 60)
+        #expect(ClientSession.confirmWait(requested: 60, limit: 10, summary: "type (12 characters)") == 10)
+    }
+
     @Test func confirmWaitUsesTheShorterOfBrainAndSettings() {
         #expect(ClientSession.confirmWait(requested: 60, limit: 3) == 3)
         #expect(ClientSession.confirmWait(requested: 60, limit: 10) == 10)

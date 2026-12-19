@@ -200,6 +200,9 @@ def timed_out(text: str) -> bool:
     return "Timeout" in text or "timed out" in text or "time limit" in text
 
 
+PLAN_NOT_APPROVED = "plan not approved"
+
+
 def failure_message(result) -> str:
     """What the user sees when a planned task ends without `done`: the
     status in plain words, plus the error when there is one (keys scrubbed,
@@ -227,6 +230,8 @@ def failure_message(result) -> str:
         # The repeat guard's reason quotes the repeated lines, which can hold
         # text the model typed: never echoed to the overlay, History or log.
         text = "Stopped: the same actions kept repeating without progress"
+    elif result.status == "stopped" and result.summary == PLAN_NOT_APPROVED:
+        text = "The plan was not approved in time, so nothing ran. Say or type \u201ccontinue\u201d to run it."
     elif result.status == "stopped":
         text = "Task stopped" + (f": {result.summary}" if result.summary and result.summary != "stopped" else "")
     else:
