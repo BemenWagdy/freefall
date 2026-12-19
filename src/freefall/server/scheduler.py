@@ -32,7 +32,8 @@ async def notify(message: str) -> None:
         proc = await asyncio.create_subprocess_exec(
             "/usr/bin/osascript", "-e", script, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
         )
-        await asyncio.wait_for(proc.wait(), 5)
+        async with asyncio.timeout(5):
+            await proc.wait()
     except Exception:
         pass
 

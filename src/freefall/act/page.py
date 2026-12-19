@@ -178,7 +178,8 @@ class PageLane:
     async def _ws_connect(self, url: str):
         from websockets.asyncio.client import connect
 
-        return await asyncio.wait_for(connect(url, max_size=4 << 20, proxy=None), CONNECT_TIMEOUT_S)
+        async with asyncio.timeout(CONNECT_TIMEOUT_S):
+            return await connect(url, max_size=4 << 20, proxy=None)
 
     def _page_urls(self, targets: list[dict]) -> list[str]:
         out = []
@@ -201,7 +202,8 @@ class PageLane:
                 if msg.get("id") == mid:
                     return msg
 
-        msg = await asyncio.wait_for(answer(), timeout)
+        async with asyncio.timeout(timeout):
+            msg = await answer()
         result = (msg.get("result") or {}).get("result") or {}
         return result.get("value")
 
