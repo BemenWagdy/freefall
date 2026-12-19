@@ -394,6 +394,28 @@ def _cmd_serial(cmd_id) -> int:
     return 0
 
 
+def refusal_reason(cmd, error, gate_reason=None) -> str:
+    """The stop message for a refused line: which line, and why (#928). It
+    was one fixed string, so neither the user nor brain.log could tell which
+    step stopped the run or whether the gate or the client refused it."""
+    verb = getattr(cmd, "verb", "") or ""
+    text = (getattr(cmd, "args", None) or {}).get("text")
+    if verb in ("type", "paste") and isinstance(text, str):
+        # Never the typed text itself: the message reaches brain.log and History.
+        line = f"{verb} ({len(text)} characters)"
+    else:
+        line = " ".join(str(getattr(cmd, "raw", "") or verb).split())
+    if len(line) > 80:
+        line = line[:77] + "..."
+    if gate_reason:
+        why = f"the safety check denied it ({gate_reason})"
+    elif isinstance(error, str) and error:
+        why = f"the Mac refused it ({error})"
+    else:
+        why = "it was denied"
+    return f"stopped at `{line}`: {why}" if line else f"command failed or denied: {why}"
+
+
 def recoverable(error, mode):
     """The planner hint for a client refusal it may recover from, else None."""
     if not isinstance(error, str) or mode not in ("background", "dry-run"):
@@ -569,7 +591,7 @@ class SessionBrain(Brain):
                 self._recoveries += 1
                 self.feedback.append(f"{cmd.raw} did not run ({error.split(':')[0]}): {hint}")
             else:
-                self.killswitch.trigger("command failed or denied")
+                self.killswitch.trigger(refusal_reason(cmd, error, timing.extra.get("reason")))
         elif cmd.verb == "note":
             await s.publish_tasks()
         elif cmd.verb in MUTATING:
@@ -608,7 +630,7 @@ class SessionBrain(Brain):
             self._recoveries += 1
             self.feedback.append(why)
         else:
-            self.killswitch.trigger("command failed or denied")
+            self.killswitch.trigger(refusal_reason(cmd, None, why))
         return True
 
     async def report(self, timing):
