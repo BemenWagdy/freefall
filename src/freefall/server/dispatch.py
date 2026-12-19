@@ -22,6 +22,9 @@ from ..safety.gate import MODIFIER_KEYS, SafetyGate, _unside
 from ..tasks.routines import Recording
 
 
+HOLD_EXEMPT_VERBS = frozenset({"release", "done", "say", "note"})
+
+
 def target(cmd, frame):
     if cmd.verb in ELEMENT_REF_VERBS:
         el = cmd.args["element"]
@@ -356,7 +359,9 @@ class WireSink(Executor):
         if self.stopping():
             # A stop or interrupt landed while the label went out: post nothing.
             return ExecResult(cmd, error=STOPPED_BEFORE_SEND)
-        if cmd.verb != "release" and not self.releasing() and s.frame_hold(frame) is not None:
+        # `done`, `say` and `note` act on nothing on screen, so a stale frame
+        # cannot misplace them: a task that finished is not marked stopped.
+        if cmd.verb not in HOLD_EXEMPT_VERBS and not self.releasing() and s.frame_hold(frame) is not None:
             # A hold can arrive during the gate, confirmation or label. Even
             # after recovery this line still belongs to its pre-hold frame.
             return ExecResult(cmd, error=s.held_message())
