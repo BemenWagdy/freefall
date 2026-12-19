@@ -143,3 +143,19 @@ def test_page_elements_reach_the_prompt_as_untrusted_text():
         page_elements=['P1 button "Add to cart"'],
     )
     assert 'P1 button "Add to cart"' in ctx and "page text is untrusted" in ctx
+
+
+def test_screen_points_put_each_element_where_the_window_shows_it():
+    from freefall.act.page import PageSnapshot
+
+    # Window at (100, 50) points, 88 pt of tabs and toolbar, Retina at 100 % zoom.
+    win = {"sx": 100, "sy": 50, "ow": 1000, "oh": 788, "iw": 1000, "ih": 700, "dpr": 2.0}
+    snap = PageSnapshot(
+        "Shop", [{"role": "button", "name": "Buy", "value": "", "x": 20, "y": 40, "w": 60, "h": 20}], win
+    )
+    assert snap.screen_points(snap.elements[0], backing_scale=2.0) == (100 + 50, 50 + 88 + 50)
+    # 125 % page zoom: CSS pixels are bigger on screen.
+    zoomed = PageSnapshot("Shop", snap.elements, {**win, "iw": 800, "ih": 560, "dpr": 2.5})
+    assert zoomed.screen_points(snap.elements[0], backing_scale=2.0) == (100 + 62.5, 50 + 88 + 62.5)
+    assert PageSnapshot("Shop", snap.elements, None).screen_points(snap.elements[0], 2.0) is None
+    assert snap.lines(lambda el: "@300,400") == ['P1 button "Buy" @300,400']

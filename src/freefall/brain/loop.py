@@ -2291,7 +2291,27 @@ class Brain:
         if lane is None:
             return None
         snap = await lane.snapshot()
-        return snap.lines() if snap and snap.elements else None
+        if not snap or not snap.elements:
+            return None
+        frame = self.ring.newest()
+        d = frame.display if frame is not None else None
+        if d is None or self.cfg.background or self.cfg.private_drive:
+            return snap.lines()  # app-window capture: screen positions do not apply
+        grid = self.space == "norm1000"
+
+        def where(el):
+            pt = snap.screen_points(el, d.scale)
+            if pt is None:
+                return ""
+            px = (pt[0] - d.x) * frame.width / d.width_pt
+            py = (pt[1] - d.y) * frame.height / d.height_pt
+            if not (0 <= px < frame.width and 0 <= py < frame.height):
+                return ""  # off this display or scrolled out
+            if grid:
+                px, py = px * 1000 / frame.width, py * 1000 / frame.height
+            return f"@{round(px)},{round(py)}"
+
+        return snap.lines(where)
 
     async def _settle(self) -> bool:
         """Wait (bounded) until the screen shows a reaction to our last action.

@@ -94,7 +94,9 @@ ELEMENTS_JS = r"""
               x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height)});
   }
   return {title: clean(document.title).slice(0, 120), visible: document.visibilityState === 'visible',
-          focused: document.hasFocus(), items: out};
+          focused: document.hasFocus(), items: out,
+          win: {sx: screenX, sy: screenY, ow: outerWidth, oh: outerHeight, iw: innerWidth, ih: innerHeight,
+                dpr: devicePixelRatio}};
 })()
 """
 
@@ -120,8 +122,24 @@ new Promise(res => {
 class PageSnapshot:
     title: str
     elements: list[dict[str, Any]]
+    window: dict[str, float] | None = None  # the tab's window, from the page (screen points / CSS px)
 
-    def lines(self) -> list[str]:
+    def screen_points(self, el: dict[str, Any], backing_scale: float) -> tuple[float, float] | None:
+        """The element's centre in global screen points (macOS, Y down), or
+        None when the page did not say where its window is."""
+        w = self.window
+        if not w or backing_scale <= 0:
+            return None
+        zoom = w["dpr"] / backing_scale  # page zoom: 1.0 at 100 %
+        if not 0.25 <= zoom <= 5:
+            return None
+        left = w["sx"] + (w["ow"] - w["iw"] * zoom)  # no side frame on macOS: the gap is 0
+        top = w["sy"] + (w["oh"] - w["ih"] * zoom)  # tabs and toolbar above the page
+        return left + (el["x"] + el["w"] / 2) * zoom, top + (el["y"] + el["h"] / 2) * zoom
+
+    def lines(self, where=None) -> list[str]:
+        """Prompt lines. `where(el)` -> "@X,Y" or "" puts each element's
+        centre in the model's coordinates, so it can click exactly there."""
         out = []
         for n, el in enumerate(self.elements, 1):
             line = f"P{n} {el['role']}"
@@ -131,7 +149,8 @@ class PageSnapshot:
                 line += f' = "{el["value"]}"'
             if el.get("disabled"):
                 line += " (disabled)"
-            out.append(line)
+            at = where(el) if where else ""
+            out.append(f"{line} {at}" if at else line)
         return out
 
 
@@ -141,12 +160,29 @@ def _clean_item(item: Any) -> dict[str, Any] | None:
     role, name, value = (str(item.get(k) or "")[:80] for k in ("role", "name", "value"))
     if not role.isprintable() or not name.isprintable() or not value.isprintable():
         return None
+    box = [item.get(k) for k in ("x", "y", "w", "h")]
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in box):
+        box = [0, 0, 0, 0]
     return {
         "role": role[:32],
         "name": redact(name).replace('"', "'"),
         "value": redact(value).replace('"', "'"),
         "disabled": item.get("disabled") is True,
+        "x": box[0],
+        "y": box[1],
+        "w": box[2],
+        "h": box[3],
     }
+
+
+def _window(data: Any) -> dict[str, float] | None:
+    keys = ("sx", "sy", "ow", "oh", "iw", "ih", "dpr")
+    if not isinstance(data, dict) or not all(
+        isinstance(data.get(k), (int, float)) and not isinstance(data.get(k), bool) for k in keys
+    ):
+        return None
+    w = {k: float(data[k]) for k in keys}
+    return w if w["iw"] > 0 and w["ih"] > 0 and w["dpr"] > 0 else None
 
 
 class PageLane:
@@ -233,7 +269,9 @@ class PageLane:
             return None
         await ws.close()
         items = [c for c in map(_clean_item, data.get("items") or []) if c]
-        return PageSnapshot(redact(str(data.get("title") or ""))[:120], items[:MAX_PAGE_ELEMENTS])
+        return PageSnapshot(
+            redact(str(data.get("title") or ""))[:120], items[:MAX_PAGE_ELEMENTS], _window(data.get("win"))
+        )
 
     async def settle(self, cap_s: float = SETTLE_CAP_S) -> float | None:
         """Wait until the active tab has loaded and gone quiet; returns the ms
