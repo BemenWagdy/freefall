@@ -310,7 +310,9 @@ class Config:
     browser_lane: str = ""
     # Plan preview: before a task you typed or said acts, show a short outline
     # to approve. "long" = tasks of 8 words or more, "always", or "off".
-    plan_preview: str = "long"
+    # Off unless asked: Freefall.app passes --plan-preview (Settings toggle),
+    # so scripts and other clients with no one to approve are not held.
+    plan_preview: str = "off"
 
     key_envs: dict[str, list[str]] = field(default_factory=lambda: {k: list(v) for k, v in DEFAULT_KEY_ENVS.items()})
     base_urls: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_BASE_URLS))
